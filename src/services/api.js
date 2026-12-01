@@ -66,7 +66,8 @@ const handleForceLogout = () => {
 
     setTimeout(() => {
         isLoggingOut = false;
-        if (window.location.pathname !== '/login' && window.location.pathname !== '/register') {
+        const currentPath = window.location.pathname || '';
+        if (currentPath !== '/login' && currentPath !== '/register' && !currentPath.startsWith('/menu/')) {
             window.location.href = '/login';
         }
     }, 300);

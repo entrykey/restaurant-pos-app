@@ -1,9 +1,24 @@
 {
-    "short_name": "Restaurant POS",
-    "name": "Restaurant POS System",
-    "icons": [],
-    "start_url": ".",
+    "short_name": "FilePe",
+    "name": "FilePe POS & Inventory",
+    "description": "Cloud-based Restaurant POS, Billing Terminal & Inventory System",
+    "icons": [
+        {
+            "src": "/assets/pwa-192.png",
+            "type": "image/png",
+            "sizes": "192x192",
+            "purpose": "any maskable"
+        },
+        {
+            "src": "/assets/pwa-512.png",
+            "type": "image/png",
+            "sizes": "512x512",
+            "purpose": "any maskable"
+        }
+    ],
+    "start_url": "/",
+    "scope": "/",
     "display": "standalone",
-    "theme_color": "#000000",
+    "theme_color": "#0054a5",
     "background_color": "#ffffff"
 }

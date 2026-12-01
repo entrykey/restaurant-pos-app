@@ -24,8 +24,12 @@ import {
     ChevronDown,
     UserPlus,
     AlertTriangle,
-    Sliders
+    Sliders,
+    QrCode,
+    Download,
+    Copy
 } from "lucide-react";
+import { QRCodeCanvas } from "qrcode.react";
 import SpeechRecognition, { useSpeechRecognition } from 'react-speech-recognition';
 import FoodItemCard from "../../components/FoodItemCard";
 import ProductQuickViewPanel from "../../components/ProductQuickViewPanel";
@@ -108,6 +112,52 @@ const TakeawayOrder = ({
     } = useTakeaway();
 
     const [isInlineCheckout, setIsInlineCheckout] = useState(false);
+    const [isMenuQrOpen, setIsMenuQrOpen] = useState(false);
+    const menuQrRef = useRef(null);
+    const currentShopId =
+        currentUser?.shop_id ||
+        currentUser?.shopId ||
+        (typeof window !== "undefined" ? (localStorage.getItem("pos_shopId") || localStorage.getItem("pos_organizationId") || "") : "");
+    const menuQrUrl = currentShopId
+        ? `${window.location.origin}/menu/${currentShopId}${activeBranchId ? `?branchId=${encodeURIComponent(activeBranchId)}` : ""}`
+        : "";
+
+    const handleDownloadMenuQr = () => {
+        const qrCanvas = menuQrRef.current?.querySelector("canvas");
+        if (!qrCanvas) return;
+        const padding = 32;
+        const headerHeight = 56;
+        const footerHeight = 40;
+        const size = qrCanvas.width;
+        const outCanvas = document.createElement("canvas");
+        outCanvas.width = size + padding * 2;
+        outCanvas.height = size + padding * 2 + headerHeight + footerHeight;
+        const ctx = outCanvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+
+        const shopTitle = activeSettings?.shopName || "Digital Menu";
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "bold 20px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(shopTitle, outCanvas.width / 2, padding + 22);
+
+        ctx.fillStyle = "#4f46e5";
+        ctx.font = "bold 12px sans-serif";
+        ctx.fillText("SCAN FOR MENU", outCanvas.width / 2, padding + 44);
+
+        ctx.drawImage(qrCanvas, padding, padding + headerHeight);
+
+        ctx.fillStyle = "#64748b";
+        ctx.font = "11px sans-serif";
+        ctx.fillText("Point your phone camera at the QR code", outCanvas.width / 2, padding + headerHeight + size + 24);
+
+        const link = document.createElement("a");
+        const safeName = String(shopTitle).trim().toLowerCase().replace(/[^a-z0-9]+/g, "-") || "shop";
+        link.download = `${safeName}-menu-qr.png`;
+        link.href = outCanvas.toDataURL("image/png");
+        link.click();
+    };
 
     const handleUpdateItemPrice = useCallback((itemIndex, newPrice) => {
         let val = parseFloat(newPrice);
@@ -1081,7 +1131,7 @@ const TakeawayOrder = ({
 
             {/* Desktop Overlay POS Tab Bar with max-width constraint — never expands over header or cart */}
             {shouldShowPosTabBar && (
-                <div className="hidden lg:block absolute top-2 left-1/2 -translate-x-1/2 z-30 pointer-events-auto max-w-[calc(100%-480px)]">
+                <div className="hidden lg:block absolute top-2 left-1/2 -translate-x-1/2 z-30 pointer-events-none max-w-[calc(100%-480px)]">
                     <PosTabBar view={view || (isTakeaway ? 'takeaway' : 'direct-sale')} />
                 </div>
             )}
@@ -1142,19 +1192,20 @@ const TakeawayOrder = ({
                             Dining Hall
                         </button>
                     )}
-                    <div className="flex justify-between items-center mb-2 sm:mb-6">
+                    <div className="flex justify-between items-center mb-2 sm:mb-6 gap-2">
                         <h2 className={`text-lg sm:text-xl md:text-2xl font-black ${theme.textHeading}`}>
                             {displayTitle}
                         </h2>
-                            <button
-                                onClick={() => {
-                                    setIsTakeaway(false);
-                                    setView("tables");
-                                }}
-                                className={`p-2 ${theme.surfaceBg} rounded-full shadow-sm ${theme.textPrimary}`}
-                            >
-                                <X />
-                            </button>
+                        <button
+                            type="button"
+                            onClick={() => setIsMenuQrOpen(true)}
+                            disabled={!menuQrUrl}
+                            className="relative z-40 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-black shadow-sm transition-all active:scale-95 cursor-pointer shrink-0"
+                            title="Download customer menu QR code"
+                        >
+                            <QrCode size={15} />
+                            <span>Download Menu QR</span>
+                        </button>
                     </div>
 
                     {isTakeaway && (
@@ -2511,6 +2562,69 @@ const TakeawayOrder = ({
                 }}
                 currency={currentOrder?.currency || 'INR'}
             />
+
+            {/* Customer Menu QR Modal */}
+            {isMenuQrOpen && (
+                <div
+                    className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+                    onClick={() => setIsMenuQrOpen(false)}
+                >
+                    <div
+                        className={`${theme.surfaceBg} border ${theme.borderLight} rounded-3xl shadow-2xl w-full max-w-sm p-6 space-y-4`}
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between">
+                            <div>
+                                <h3 className={`text-lg font-black ${theme.textHeading}`}>Customer Menu QR</h3>
+                                <p className={`text-xs font-semibold ${theme.textMuted}`}>
+                                    Read-only menu for customers
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setIsMenuQrOpen(false)}
+                                className={`p-2 rounded-full ${theme.pageBg} ${theme.textMuted} hover:text-red-500`}
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        <div ref={menuQrRef} className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-col items-center justify-center gap-2">
+                            <QRCodeCanvas
+                                value={menuQrUrl}
+                                size={210}
+                                level="H"
+                                includeMargin={false}
+                            />
+                            <span className="text-[11px] font-bold text-slate-500 text-center break-all">
+                                {activeSettings?.shopName || "Digital Menu"}
+                            </span>
+                        </div>
+
+                        <div className="flex gap-2">
+                            <button
+                                type="button"
+                                onClick={handleDownloadMenuQr}
+                                className="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                            >
+                                <Download size={15} />
+                                <span>Download QR</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    navigator.clipboard?.writeText(menuQrUrl);
+                                    toast.success("Menu link copied");
+                                }}
+                                className={`py-2.5 px-4 rounded-xl border ${theme.borderLight} ${theme.textPrimary} text-xs font-black flex items-center justify-center gap-1.5 hover:border-indigo-400 cursor-pointer`}
+                            >
+                                <Copy size={14} />
+                                <span>Copy Link</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };
