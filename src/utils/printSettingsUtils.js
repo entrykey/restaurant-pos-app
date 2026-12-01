@@ -135,7 +135,7 @@ export const printSaleOrder = async ({
     const itemsForPrint = backendItems.map((it) => ({
         name: it?.itemId?.name || it?.itemName || it?.name || 'Item',
         qty: it?.quantity ?? 0,
-        variant: '',
+        variant: it?.portionName || it?.variantName || it?.selectedVariant?.name || it?.variant || '',
         lineTotal: it?.totalAmount ?? (Number(it?.price || 0) * Number(it?.quantity || 0)),
     }));
 

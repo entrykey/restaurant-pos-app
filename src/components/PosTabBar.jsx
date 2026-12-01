@@ -623,6 +623,22 @@ const PosTabBar = ({ view, isMobile = false }) => {
         document.body
     ) : null;
 
+    const renderDragHandle = (extraClass = '') => (
+        !isMobile && (
+            <div
+                onPointerDown={handleBarPointerDown}
+                onPointerMove={handleBarPointerMove}
+                onPointerUp={handleBarPointerUp}
+                onPointerCancel={handleBarPointerUp}
+                onDoubleClick={handleResetBarPosition}
+                className={`h-8 w-5 shrink-0 flex items-center justify-center cursor-grab active:cursor-grabbing text-white/50 hover:text-white hover:bg-white/10 rounded-full transition-colors touch-none ${extraClass}`}
+                title="Drag to reposition tab bar (Double-click to reset to center)"
+            >
+                <GripVertical size={14} strokeWidth={2.5} />
+            </div>
+        )
+    );
+
     return (
         <div className={`flex items-center justify-center w-full select-none ${isMobile ? 'p-0' : 'px-2 pt-1 pb-1 lg:pt-0 lg:pb-0'}`}>
             <div
@@ -635,19 +651,7 @@ const PosTabBar = ({ view, isMobile = false }) => {
                 }`}
             >
                 {/* Grip Handle to drag and reposition the entire bar (Desktop only) */}
-                {!isMobile && (
-                    <div
-                        onPointerDown={handleBarPointerDown}
-                        onPointerMove={handleBarPointerMove}
-                        onPointerUp={handleBarPointerUp}
-                        onPointerCancel={handleBarPointerUp}
-                        onDoubleClick={handleResetBarPosition}
-                        className="h-8 w-5 shrink-0 flex items-center justify-center cursor-grab active:cursor-grabbing text-white/50 hover:text-white hover:bg-white/10 rounded-full transition-colors ml-0.5 touch-none"
-                        title="Drag to reposition tab bar (Double-click to reset to center)"
-                    >
-                        <GripVertical size={14} strokeWidth={2.5} />
-                    </div>
-                )}
+                {renderDragHandle('ml-0.5')}
 
                 {/* Left Scroll Chevron if tabs overflow (only when expanded) */}
                 {isExpandedEffective && canScrollLeft && (
@@ -864,6 +868,9 @@ const PosTabBar = ({ view, isMobile = false }) => {
                         </button>
                     )}
                 </div>
+
+                {/* Right-side Grip Handle to drag and reposition the entire bar (Desktop only) */}
+                {renderDragHandle('mr-0.5')}
             </div>
             {historyDropdown}
         </div>

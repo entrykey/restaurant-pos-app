@@ -1,4 +1,6 @@
 import { hasPermission, hasPermissionFor } from '../utils/permissions';
+import { hasModuleAccess } from '../auth/permissionUtils';
+import { ROUTE_ACCESS } from '../constants/routeAccess';
 import {
     computeUserHasActiveSubscription,
     isSubscriptionPaymentPending,
@@ -26,6 +28,19 @@ describe('permissions.js', () => {
     test('null user has no permissions', () => {
         expect(hasPermission(null, 'orders.order.create')).toBe(false);
         expect(hasPermissionFor(null, 'orders', 'order', 'create')).toBe(false);
+    });
+
+    test('SHOP_OWNER with STAFF ATTENDANCE.MANAGE does not get MYATTENDANCE/MYLEAVES/MYSALARY unless enabled', () => {
+        const ownerUser = {
+            isOwner: true,
+            permissions: {
+                DASHBOARD: ['OWNER.DASHBOARD'],
+                STAFF: ['staff.view', 'ATTENDANCE.MANAGE'],
+            },
+        };
+        expect(hasModuleAccess(ownerUser, ROUTE_ACCESS.MYATTENDANCE.module)).toBe(false);
+        expect(hasModuleAccess(ownerUser, ROUTE_ACCESS.MYLEAVES.module)).toBe(false);
+        expect(hasModuleAccess(ownerUser, ROUTE_ACCESS.MYSALARY.module)).toBe(false);
     });
 });
 

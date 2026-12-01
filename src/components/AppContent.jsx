@@ -10,6 +10,7 @@ import RegisterShop from "../pages/RegisterShop";
 import ForgotPassword from "../pages/ForgotPassword";
 import LandingPage from "../pages/LandingPage";
 import LandingPage2 from "../pages/LandingPage2";
+import PublicMenu from "../pages/PublicMenu";
 import { useApp } from "../context/AppContext";
 import { useOrder } from "../context/OrderContext";
 import { useDining } from "../pages/DiningHall/DiningContext";
@@ -576,7 +577,7 @@ const AppContent = () => {
         if (isSuperAdmin) return;
 
         const rawPath = String(location.pathname || "/");
-        if (rawPath === "/owner-dashboard" || rawPath === "/login" || rawPath.startsWith("/login/")) return;
+        if (rawPath === "/owner-dashboard" || rawPath === "/login" || rawPath.startsWith("/login/") || rawPath.startsWith("/menu/")) return;
 
         const segs = rawPath.split("/").filter(Boolean);
         if (segs.length === 0) return;
@@ -1084,7 +1085,7 @@ const AppContent = () => {
             const itemsForPrint = backendItems.map((it) => ({
                 name: it?.itemId?.name || it?.itemName || it?.name || "Item",
                 qty: it?.quantity ?? 0,
-                variant: "",
+                variant: it?.portionName || it?.variantName || it?.selectedVariant?.name || it?.variant || "",
                 lineTotal: it?.totalAmount ?? (Number(it?.price || 0) * Number(it?.quantity || 0)),
             }));
 
@@ -2522,6 +2523,15 @@ const AppContent = () => {
         }
         setNoteModal({ isOpen: false, idx: null, text: "" });
     };
+
+    if (location.pathname.startsWith("/menu/")) {
+        return (
+            <Routes>
+                <Route path="/menu/:shopId" element={<PublicMenu />} />
+                <Route path="*" element={<Navigate to="/menu/invalid" replace />} />
+            </Routes>
+        );
+    }
 
     if (!isAuthenticated) {
         return (

@@ -97,8 +97,10 @@ const Sidebar = ({
         }
     }, [isExpanded]);
 
+    const isSuperAdminUser = Boolean(user?.isSuperAdmin || user?.role === "superadmin" || user?.role?.name === "superadmin");
+
     const getLogoSrc = () => {
-        if (!organization?.logoUrl) return null;
+        if (isSuperAdminUser || !organization?.logoUrl) return null;
         if (organization.logoUrl.startsWith("http")) return organization.logoUrl;
         try {
             const baseURL = api.defaults.baseURL || "";
@@ -109,7 +111,8 @@ const Sidebar = ({
         }
     };
 
-    const shopInitial = organization?.businessName ? organization.businessName.charAt(0).toUpperCase() : "S";
+    const sidebarTitle = isSuperAdminUser ? "FilePe Admin" : (organization?.businessName || "Shop");
+    const shopInitial = isSuperAdminUser ? "F" : (organization?.businessName ? organization.businessName.charAt(0).toUpperCase() : "S");
 
     const hasActiveSubscription = computeUserHasActiveSubscription(user, organization);
     const paymentPending = isSubscriptionPaymentPending(organization);
@@ -672,7 +675,7 @@ const Sidebar = ({
                             </div>
                         )}
                         <span className={`font-black tracking-tight text-lg ${theme.sidebarText} truncate max-w-[140px]`}>
-                            {organization?.businessName || "Shop"}
+                            {sidebarTitle}
                         </span>
                     </div>
                     <button
@@ -702,7 +705,7 @@ const Sidebar = ({
                         </div>
                     )}
                     <span className={`font-black tracking-tight text-xl overflow-hidden transition-all duration-300 whitespace-nowrap ${isExpanded ? 'max-w-[150px] opacity-100' : 'max-w-0 opacity-0'}`}>
-                        {organization?.businessName || "Shop"}
+                        {sidebarTitle}
                     </span>
                 </div>
 
