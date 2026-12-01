@@ -1,4 +1,5 @@
 import React from "react";
+import { useLocation, Routes, Route, Navigate } from "react-router-dom";
 import { Toaster, ToastBar, toast } from "react-hot-toast";
 import { X } from "lucide-react";
 import { ThemeProvider } from "./context/ThemeContext";
@@ -9,8 +10,20 @@ import { TakeawayProvider } from "./pages/Takeaway/TakeawayContext";
 import { OnlineOrderProvider } from "./pages/OnlineOrders/OnlineOrderContext";
 import { ScaleProvider } from "./context/ScaleContext";
 import AppContent from "./components/AppContent";
+import PublicMenu from "./pages/PublicMenu";
 
 const App = () => {
+  const location = useLocation();
+
+  if (location.pathname.startsWith("/menu/")) {
+    return (
+      <Routes>
+        <Route path="/menu/:shopId" element={<PublicMenu />} />
+        <Route path="*" element={<Navigate to="/menu/invalid" replace />} />
+      </Routes>
+    );
+  }
+
   return (
     <ThemeProvider>
       <AppProvider>

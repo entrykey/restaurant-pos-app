@@ -273,6 +273,25 @@ export function printHtml({ title = "", html, printerType = 'bill', branchId = n
   return true;
 }
 
+function resolveGstBreakdown(totals, extraInfo) {
+  const tb = totals?.taxBreakdown;
+  if (tb && (Number(tb.cgst) > 0 || Number(tb.sgst) > 0 || Number(tb.igst) > 0)) {
+    return {
+      cgst: Number(tb.cgst) || 0,
+      sgst: Number(tb.sgst) || 0,
+      igst: Number(tb.igst) || 0,
+    };
+  }
+  const taxAmt = Number(totals?.taxAmount) || 0;
+  const taxSys = String(extraInfo?.taxSystem || 'GST').toUpperCase();
+  if (taxAmt > 0 && taxSys === 'GST') {
+    const cgst = Math.round((taxAmt / 2) * 100) / 100;
+    const sgst = Math.round((taxAmt - cgst) * 100) / 100;
+    return { cgst, sgst, igst: 0 };
+  }
+  return null;
+}
+
 function buildHeaderHtml({ logoUrl, shopName, branchName, contact, addressLines, extraInfo, formatSettings }) {
   const settings = formatSettings || {};
   const parts = [];
@@ -448,10 +467,11 @@ export function printBill({
     ).join("")
     : "";
 
-  const taxBreakdownHtml = formatSettings.includeTaxBreakdown !== false ? `
-        ${totals?.taxBreakdown && totals.taxBreakdown.cgst > 0 ? `<div class="row tiny muted" style="padding-left: 10px;"><span>CGST</span><span>${escapeHtml(formatCurrency(totals.taxBreakdown.cgst))}</span></div>` : ""}
-        ${totals?.taxBreakdown && totals.taxBreakdown.sgst > 0 ? `<div class="row tiny muted" style="padding-left: 10px;"><span>SGST</span><span>${escapeHtml(formatCurrency(totals.taxBreakdown.sgst))}</span></div>` : ""}
-        ${totals?.taxBreakdown && totals.taxBreakdown.igst > 0 ? `<div class="row tiny muted" style="padding-left: 10px;"><span>IGST</span><span>${escapeHtml(formatCurrency(totals.taxBreakdown.igst))}</span></div>` : ""}
+  const gstBreakdown = resolveGstBreakdown(totals, extraInfo);
+  const taxBreakdownHtml = formatSettings.includeTaxBreakdown !== false && gstBreakdown ? `
+        ${gstBreakdown.cgst > 0 ? `<div class="row tiny muted" style="padding-left: 10px;"><span>CGST</span><span>${escapeHtml(formatCurrency(gstBreakdown.cgst))}</span></div>` : ""}
+        ${gstBreakdown.sgst > 0 ? `<div class="row tiny muted" style="padding-left: 10px;"><span>SGST</span><span>${escapeHtml(formatCurrency(gstBreakdown.sgst))}</span></div>` : ""}
+        ${gstBreakdown.igst > 0 ? `<div class="row tiny muted" style="padding-left: 10px;"><span>IGST</span><span>${escapeHtml(formatCurrency(gstBreakdown.igst))}</span></div>` : ""}
   ` : "";
 
   const footerText = formatSettings.includeThankYou !== false
@@ -797,10 +817,15 @@ export function getBillA4Html({
   ).join("") : ""}
           ${(totals?.discountAmount ?? 0) ? `<div class="row"><span>Discount</span><span>- ${escapeHtml(formatCurrency(totals.discountAmount))}</span></div>` : ""}
           <div class="row"><span>Tax</span><span>${escapeHtml(formatCurrency(totals?.taxAmount ?? 0))}</span></div>
-          
-          ${formatSettings.includeTaxBreakdown !== false && totals?.taxBreakdown && totals.taxBreakdown.cgst > 0 ? `<div class="row" style="font-size: 10px; color: #888; padding-left: 12px;"><span>CGST</span><span>${escapeHtml(formatCurrency(totals.taxBreakdown.cgst))}</span></div>` : ""}
-          ${formatSettings.includeTaxBreakdown !== false && totals?.taxBreakdown && totals.taxBreakdown.sgst > 0 ? `<div class="row" style="font-size: 10px; color: #888; padding-left: 12px;"><span>SGST</span><span>${escapeHtml(formatCurrency(totals.taxBreakdown.sgst))}</span></div>` : ""}
-          ${formatSettings.includeTaxBreakdown !== false && totals?.taxBreakdown && totals.taxBreakdown.igst > 0 ? `<div class="row" style="font-size: 10px; color: #888; padding-left: 12px;"><span>IGST</span><span>${escapeHtml(formatCurrency(totals.taxBreakdown.igst))}</span></div>` : ""}
+          ${(() => {
+            const gb = formatSettings.includeTaxBreakdown !== false ? resolveGstBreakdown(totals, extraInfo) : null;
+            if (!gb) return '';
+            return [
+              gb.cgst > 0 ? `<div class="row" style="font-size: 10px; color: #888; padding-left: 12px;"><span>CGST</span><span>${escapeHtml(formatCurrency(gb.cgst))}</span></div>` : '',
+              gb.sgst > 0 ? `<div class="row" style="font-size: 10px; color: #888; padding-left: 12px;"><span>SGST</span><span>${escapeHtml(formatCurrency(gb.sgst))}</span></div>` : '',
+              gb.igst > 0 ? `<div class="row" style="font-size: 10px; color: #888; padding-left: 12px;"><span>IGST</span><span>${escapeHtml(formatCurrency(gb.igst))}</span></div>` : '',
+            ].join('');
+          })()}
 
           <div class="row grand"><span>Grand Total</span><span>${escapeHtml(formatCurrency(totals?.finalTotal ?? 0))}</span></div>
           ${settlementHtmlA4}

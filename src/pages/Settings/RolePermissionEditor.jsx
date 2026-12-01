@@ -31,8 +31,8 @@ const RolePermissionEditor = ({ isOpen, onClose, roleId }) => {
             }, {});
             setSelectedPermissions(permsMap);
 
-            // Fetch shop-scoped permissions matching business type first
-            const targetShop = fetchedRole.shopId?._id || fetchedRole.shopId || currentShopId;
+            // Fetch shop-scoped permissions only for shop-scoped roles (global/system roles show all modules)
+            const targetShop = fetchedRole.shopId?._id || fetchedRole.shopId || null;
             let loadedModules = [];
             if (targetShop) {
                 try {

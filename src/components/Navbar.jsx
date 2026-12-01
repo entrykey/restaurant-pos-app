@@ -126,8 +126,8 @@ const Navbar = ({
             setNotifications(prev => prev.map(item => item._id === n._id ? { ...item, isRead: true } : item));
         }
 
-        // Context switching if needed
-        if (n.shopId && String(n.shopId) !== String(currentShopId)) {
+        // Context switching if needed (for shop owners/staff, not superadmin)
+        if (!currentUser?.isSuperAdmin && n.shopId && String(n.shopId) !== String(currentShopId)) {
             if (onSwitchShop) {
                 await onSwitchShop(n.shopId);
                 if (n.branchId) {
@@ -140,12 +140,15 @@ const Navbar = ({
             }
         }
         
-        if (n.branchId && String(n.branchId) !== String(activeBranchId)) {
+        if (!currentUser?.isSuperAdmin && n.branchId && String(n.branchId) !== String(activeBranchId)) {
             setActiveBranchId(n.branchId);
         }
 
         if (n.actionUrl) {
             navigate(n.actionUrl);
+        } else if (currentUser?.isSuperAdmin && (n.data?.subscriptionId || /subscription|trial/i.test(n.title || ''))) {
+            setIsNotificationsOpen(false);
+            navigate('/subscription-management');
         }
     };
 
@@ -426,7 +429,7 @@ const Navbar = ({
                                             <div className="flex-1">
                                                 <div className="flex items-center justify-between gap-2 mb-0.5">
                                                     <h5 className={`text-[11px] font-black ${theme.textHeading}`}>{n.title}</h5>
-                                                    {n.shopId && String(n.shopId) !== String(currentShopId) && (
+                                                    {!currentUser?.isSuperAdmin && currentShopId && n.shopId && String(n.shopId) !== String(currentShopId) && (
                                                         <span className="text-[7px] font-black uppercase bg-indigo-500/10 text-indigo-500 px-1 py-0.5 rounded italic">Cross-Shop</span>
                                                     )}
                                                 </div>

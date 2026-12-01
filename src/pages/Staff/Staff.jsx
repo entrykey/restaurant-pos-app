@@ -687,6 +687,23 @@ const Staff = ({
         setSelectedPermissions(prev => ({ ...prev, [moduleId]: isChecked ? allPermissionIds : [] }));
     };
 
+    const validateDashboardPermissionSelected = (permissionsPayload) => {
+        const dashboardModules = (availablePermissions || []).filter((am) => {
+            const label = String(am?.moduleName || am?.name || am?.moduleCode || am?.code || "").trim().toUpperCase();
+            return label === "DASHBOARD" || label.includes("DASHBOARD");
+        });
+        if (dashboardModules.length === 0) return true;
+        const dashboardModuleIds = new Set(dashboardModules.map((am) => String(am.moduleId)));
+        const hasDashboardPerm = (permissionsPayload || []).some(
+            (entry) => dashboardModuleIds.has(String(entry.moduleId)) && Array.isArray(entry.actions) && entry.actions.length > 0
+        );
+        if (!hasDashboardPerm) {
+            toast.error("Please select at least one Dashboard permission for this role");
+            return false;
+        }
+        return true;
+    };
+
     const handleCreateRole = async () => {
         if (!newRoleName.trim()) { toast.error("Please enter a role name"); return; }
 
@@ -703,6 +720,8 @@ const Staff = ({
                 };
             })
             .filter(entry => entry.actions.length > 0);
+
+        if (!validateDashboardPermissionSelected(permissionsPayload)) return;
 
         const targetShop = shopId;
         const generatedCode = newRoleName.trim().toUpperCase().replace(/\s+/g, '_');
@@ -810,6 +829,8 @@ const Staff = ({
                 };
             })
             .filter(entry => entry.actions.length > 0);
+
+        if (!validateDashboardPermissionSelected(permissionsPayload)) return;
 
         const generatedCode = editRoleName.trim().toUpperCase().replace(/\s+/g, '_');
         const payload = {
@@ -2855,7 +2876,9 @@ const Staff = ({
                                         />
                                     </div>
                                     <div>
-                                        <label className={`block text-sm font-bold ${theme.textPrimary} mb-2`}>Assign Permissions</label>
+                                        <label className={`block text-sm font-bold ${theme.textPrimary} mb-2`}>
+                                            Assign Permissions <span className={`text-xs font-semibold ${theme.textMuted}`}>(at least one Dashboard permission required)</span>
+                                        </label>
                                         <div className={`border ${theme.borderLight} rounded-xl divide-y ${theme.borderLight} overflow-hidden`}>
                                             {availablePermissions.map(moduleData => {
                                                 const moduleId = String(moduleData.moduleId);
@@ -2982,7 +3005,9 @@ const Staff = ({
                                         />
                                     </div>
                                     <div>
-                                        <label className={`block text-sm font-bold ${theme.textPrimary} mb-2`}>Assign Permissions</label>
+                                        <label className={`block text-sm font-bold ${theme.textPrimary} mb-2`}>
+                                            Assign Permissions <span className={`text-xs font-semibold ${theme.textMuted}`}>(at least one Dashboard permission required)</span>
+                                        </label>
                                         <div className={`border ${theme.borderLight} rounded-xl divide-y ${theme.borderLight} overflow-hidden`}>
                                             {availablePermissions.map(moduleData => {
                                                 const moduleId = moduleData.moduleId;

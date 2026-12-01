@@ -707,10 +707,10 @@ const InlineReviewBill = ({
                     </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 min-w-0 flex-1 justify-end">
                     {/* Tabs & Multi-Order Pills (matching PosTabBar style) */}
                     {tabs && tabs.length > 0 && (
-                        <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar max-w-md xl:max-w-lg py-1">
+                        <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar max-w-full py-1">
                             {tabs.map((tab, index) => {
                                 const isActive = tab.id === activeTabId;
                                 const tabLabel = tab.orderName || `ORD-${String(tab.id).slice(-5)}`;
@@ -801,8 +801,8 @@ const InlineReviewBill = ({
             {/* Main Content Split: Left (Customer + Items + Collapsible Breakdown) & Right (Settlement + Action Buttons) */}
             <div className="flex-1 flex flex-col lg:flex-row overflow-hidden min-h-0">
                 
-                {/* LEFT PANEL: Customer Selection (Fixed) + Items To Bill (Scrollable) + Bill Breakdown (Collapsible) */}
-                <div className={`flex-1 flex-col h-full overflow-hidden p-3 sm:p-4 xl:p-6 space-y-3 sm:space-y-4 xl:space-y-6 ${
+                {/* LEFT PANEL: Scrollable container so Customer + Items + Expanded Breakdown are never clipped */}
+                <div className={`flex-1 flex-col h-full overflow-y-auto custom-scrollbar p-3 sm:p-4 xl:p-6 space-y-3 sm:space-y-4 xl:space-y-5 ${
                     mobileViewTab === "bill" ? "flex" : "hidden lg:flex"
                 }`}>
                     
@@ -1061,8 +1061,8 @@ const InlineReviewBill = ({
                         )}
                     </div>
 
-                    {/* ITEMS TO BILL SECTION (Middle section - ONLY section that scrolls!) */}
-                    <div className="flex-1 min-h-0 flex flex-col overflow-hidden space-y-2">
+                    {/* ITEMS TO BILL SECTION */}
+                    <div className="flex-1 min-h-[140px] flex flex-col overflow-hidden space-y-2">
                         <div className="flex items-center justify-between shrink-0 pb-1">
                             <h3 className={`text-xs font-black uppercase tracking-widest ${theme.textMuted}`}>
                                 Items to Bill
