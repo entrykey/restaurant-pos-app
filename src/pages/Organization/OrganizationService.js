@@ -127,7 +127,19 @@ export const fetchOrganizationData = async (userId, customShopId = null) => {
         : (data.subscription?.status === 'pending_payment' || data.subscription?.payment_status === 'pending')
           ? 'Request submitted. Waiting for super admin manual approval.'
         : data.plan
-          ? `${data.plan.currency} ${data.plan.pricing?.find(p => p.cycle === 'monthly')?.price ?? data.plan.price ?? 0}/mo`
+          ? (() => {
+              const subCycle = String(data.subscription?.billing_cycle || '').toLowerCase();
+              const monthlyOpt = data.plan.pricing?.find(p => p.cycle === 'monthly');
+              const yearlyOpt = data.plan.pricing?.find(p => p.cycle === 'yearly');
+              const monthlyVal = monthlyOpt?.price ?? data.plan.price ?? 0;
+              const yearlyVal = yearlyOpt?.price ?? 0;
+              const useYearly = (subCycle === 'yearly' || subCycle === 'annual')
+                ? yearlyVal > 0
+                : (monthlyVal <= 0 && yearlyVal > 0);
+              const val = useYearly ? yearlyVal : monthlyVal;
+              const suffix = useYearly ? '/yr' : '/mo';
+              return `${data.plan.currency || 'INR'} ${val}${suffix}`;
+            })()
           : 'Subscribe to use',
       businessType: data.shop.businessType?._id || data.shop.businessType || null,
       subscriptionMethod: data.subscriptionMethod || 'normal',
