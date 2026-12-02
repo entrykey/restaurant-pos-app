@@ -478,13 +478,24 @@ const Organization = ({
         });
     };
 
+    const getEffectivePlanPricing = (plan) => {
+        const mPrice = Number(plan?.monthlyPrice ?? plan?.price ?? 0) || 0;
+        const yPrice = Number(plan?.yearlyPrice ?? 0) || 0;
+        const useYearly = billingCycleToggle === 'yearly'
+            ? (yPrice > 0 || mPrice <= 0)
+            : (mPrice <= 0 && yPrice > 0);
+        return {
+            cycle: useYearly ? 'yearly' : 'monthly',
+            price: useYearly ? yPrice : mPrice,
+            suffix: useYearly ? '/yr' : '/mo',
+            altPrice: useYearly ? (mPrice > 0 ? mPrice : null) : (yPrice > 0 ? yPrice : null),
+            altSuffix: useYearly ? '/mo' : '/yr',
+        };
+    };
+
     const handlePlanChange = (plan) => {
-        const isCurrent = organization?.subscriptionPlanId === plan.id;
-        const isExpired = organization?.subscriptionStatus === 'expired' || 
-            organization?.subscriptionStatus === 'inactive' ||
-            Boolean(organization?.subscriptionEndDate && new Date(organization.subscriptionEndDate) < new Date());
-        const cycleName = billingCycleToggle === 'yearly' ? 'Annual (Yearly)' : 'Monthly';
-        const cyclePrice = billingCycleToggle === 'yearly' ? (plan.yearlyPrice || plan.price) : (plan.monthlyPrice || plan.price);
+        const { cycle: effectiveCycle, price: cyclePrice } = getEffectivePlanPricing(plan);
+        const cycleName = effectiveCycle === 'yearly' ? 'Annual (Yearly)' : 'Monthly';
 
         confirmToast(`Request ${cycleName} subscription activation for ${plan.name} at ${plan.currency || 'INR'} ${cyclePrice}? A request will be sent to the Super Admin for approval.`, async () => {
             setPlanLoading(true);
@@ -492,7 +503,7 @@ const Organization = ({
                 await subscriptionService.createSubscription({
                     shop_id: organization.id,
                     plan_id: plan.id,
-                    billing_cycle: billingCycleToggle,
+                    billing_cycle: effectiveCycle,
                     amount: cyclePrice,
                     subscription_intent: 'subscribe',
                 });
@@ -1053,7 +1064,33 @@ const Organization = ({
 
                     {!isTrialRunMode && plans.length > 0 && (
                         <>
-                            <p className={`font-medium mb-6 ${theme.textSecondary}`}>Choose a plan and request activation from Super Admin</p>
+                            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
+                                <p className={`font-medium ${theme.textSecondary}`}>Choose a plan and request activation from Super Admin</p>
+                                {plans.some((p) => (Number(p.yearlyPrice) || 0) > 0) && (
+                                    <div className={`inline-flex items-center p-1 rounded-xl border ${theme.borderLight} ${themeName === 'dark' ? 'bg-slate-900' : 'bg-slate-100'} w-fit`}>
+                                        <button
+                                            type="button"
+                                            onClick={() => setBillingCycleToggle('monthly')}
+                                            className={`px-3.5 py-1.5 rounded-lg text-xs font-black transition-all ${billingCycleToggle === 'monthly'
+                                                ? 'bg-indigo-600 text-white shadow-xs'
+                                                : `${theme.textSecondary} hover:text-indigo-600`
+                                            }`}
+                                        >
+                                            Monthly
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setBillingCycleToggle('yearly')}
+                                            className={`px-3.5 py-1.5 rounded-lg text-xs font-black transition-all ${billingCycleToggle === 'yearly'
+                                                ? 'bg-indigo-600 text-white shadow-xs'
+                                                : `${theme.textSecondary} hover:text-indigo-600`
+                                            }`}
+                                        >
+                                            Annual (Yearly)
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
 
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                                 {plans.map((plan) => {
@@ -1065,6 +1102,7 @@ const Organization = ({
                                     const isTrialPlan = organization?.isTrial;
                                     const isTrialLoading = trialLoading === plan.id;
                                     const showStartTrial = !organization?.subscriptionPlanId && plan.hasTrial;
+                                    const effectivePricing = getEffectivePlanPricing(plan);
 
                                     return (
                                         <div
@@ -1082,10 +1120,15 @@ const Organization = ({
                                             <h4 className={`text-xl font-bold mb-2 ${theme.textHeading}`}>{plan.name}</h4>
                                             <div className="flex items-baseline gap-1 mb-1">
                                                 <span className={`text-3xl font-black ${theme.primaryIconText}`}>
-                                                    {plan.priceLabel.split(" ")[0]} {plan.price}
+                                                    {plan.currency || 'INR'} {effectivePricing.price}
                                                 </span>
-                                                <span className={`font-medium ${theme.textSecondary}`}>/mo</span>
+                                                <span className={`font-medium ${theme.textSecondary}`}>{effectivePricing.suffix}</span>
                                             </div>
+                                            {effectivePricing.altPrice !== null && (
+                                                <p className={`text-[11px] font-bold mb-1 ${theme.textMuted}`}>
+                                                    or {plan.currency || 'INR'} {effectivePricing.altPrice} {effectivePricing.altSuffix}
+                                                </p>
+                                            )}
                                             <p className={`text-xs font-medium mb-6 ${theme.textSecondary}`}>Up to {plan.branchesLimit === -1 ? "Unlimited" : plan.branchesLimit} branches</p>
 
                                             <ul className="space-y-3 mb-8">
