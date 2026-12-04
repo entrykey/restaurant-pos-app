@@ -858,14 +858,14 @@ const AppRoutes = (props) => {
           }
         />
 
-        {/* Owner Dashboard Route (Keep direct url access optional, though it'll be part of unified dashboard) */}
+        {/* Owner Dashboard Route (My Shops portfolio — accessible to any shop owner regardless of shop-level DASHBOARD permission) */}
+        <Route
+          path="/owner-dashboard"
+          element={<OwnerDashboard />}
+        />
         <Route
           path={`${prefix}/owner-dashboard`}
-          element={
-            <ProtectedRoute routeKey="DASHBOARD">
-              <OwnerDashboard />
-            </ProtectedRoute>
-          }
+          element={<OwnerDashboard />}
         />
 
         {/* Maintain existing view-based logic for other pages for now */}

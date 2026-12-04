@@ -2687,7 +2687,6 @@ const AppContent = () => {
                         setRolesList={setRolesList}
                         setStaffList={setStaffList}
                         setSettings={setSettings}
-                        setTables={setTables}
                         organization={organization}
                         setOrganization={setOrganization}
                         branches={branches}
