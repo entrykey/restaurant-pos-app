@@ -1,7 +1,10 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 
 const STORAGE_KEY = "restaurant_pos_auth_v1";
-const DEFAULT_SHOP_OWNER_ROLE_ID = "6995d4ee2e3c2c5ce06a6fe0";
+const DEFAULT_SHOP_OWNER_ROLE_IDS = new Set([
+  "6aa25d2e438ea04c909ae190",
+  "6995d4ee2e3c2c5ce06a6fe0",
+]);
 
 const AuthContext = createContext(null);
 
@@ -17,8 +20,13 @@ const hasShopOwnerRole = (nextUser) => {
   const roles = Array.isArray(nextUser?.roles) ? nextUser.roles : [];
   return roles.some((role) => {
     const roleId = String(role?._id || role?.id || role?.roleId || "");
+    const roleCode = String(role?.code || "").toUpperCase();
     const roleName = String(role?.name || role?.displayString || "").toLowerCase();
-    return roleId === DEFAULT_SHOP_OWNER_ROLE_ID || roleName.includes("shop owner");
+    return (
+      roleCode === "SHOP_OWNER" ||
+      DEFAULT_SHOP_OWNER_ROLE_IDS.has(roleId) ||
+      roleName.includes("shop owner")
+    );
   });
 };
 
