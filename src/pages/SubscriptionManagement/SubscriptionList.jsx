@@ -166,7 +166,7 @@ const SubscriptionList = ({ setView, setSubscriptionToEdit }) => {
     // --- Helper predicates for Subscription Statuses ---
     const isPendingSub = (s) => s.status === 'pending_payment' || s.status === 'pending' || (s.status === 'trial' && s.payment_status === 'pending');
     const isActiveSub = (s) => (s.status === 'active' || s.status === 'paid') && !isPendingSub(s);
-    const isTrialSub = (s) => (s.status === 'trial' || s.is_trial) && !isPendingSub(s);
+    const isTrialSub = (s) => !isPendingSub(s) && s.status !== 'expired' && s.status !== 'cancelled' && (s.status === 'trial' || (s.is_trial && s.status !== 'active' && s.status !== 'paid'));
     const isCancelledSub = (s) => s.status === 'cancelled';
 
     // Calculate Analytics Counts
@@ -194,6 +194,9 @@ const SubscriptionList = ({ setView, setSubscriptionToEdit }) => {
                 !searchQuery ||
                 sub.shop_id?.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
                 sub.plan_id?.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                sub.shop_id?.businessType?.displayString?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                sub.shop_id?.subType?.displayString?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                sub.plan_id?.businessType?.displayString?.toLowerCase().includes(searchQuery.toLowerCase()) ||
                 sub.transaction_id?.toLowerCase().includes(searchQuery.toLowerCase()) ||
                 sub.shop_id?._id?.toLowerCase().includes(searchQuery.toLowerCase());
 
@@ -345,6 +348,26 @@ const SubscriptionList = ({ setView, setSubscriptionToEdit }) => {
             )
         },
         {
+            header: "Business Type",
+            key: "businessType",
+            render: (_, sub) => {
+                const bt = sub.shop_id?.businessType?.displayString || sub.plan_id?.businessType?.displayString;
+                const st = sub.shop_id?.subType?.displayString || sub.plan_id?.subType?.displayString;
+                return (
+                    <div>
+                        <div className={`text-sm font-bold ${theme.textPrimary}`}>
+                            {bt || 'N/A'}
+                        </div>
+                        {st && (
+                            <div className={`text-[11px] font-medium ${theme.textMuted}`}>
+                                {st}
+                            </div>
+                        )}
+                    </div>
+                );
+            }
+        },
+        {
             header: "Plan",
             key: "plan",
             className: `text-sm font-bold ${theme.textPrimary}`,
@@ -353,11 +376,18 @@ const SubscriptionList = ({ setView, setSubscriptionToEdit }) => {
         {
             header: "Status",
             key: "status",
-            render: (_, sub) => (
-                <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${getStatusStyle(sub.status)}`}>
-                    {sub.status === 'pending_payment' ? 'Pending Approval' : sub.status.replace('_', ' ')}
-                </span>
-            )
+            render: (_, sub) => {
+                const label = isPendingSub(sub)
+                    ? 'Pending Approval'
+                    : isActiveSub(sub)
+                        ? 'Subscribed'
+                        : (sub.status || '').replace('_', ' ');
+                return (
+                    <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${getStatusStyle(sub.status)}`}>
+                        {label}
+                    </span>
+                );
+            }
         },
         {
             header: "Billing Cycle",
