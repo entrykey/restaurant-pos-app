@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { X, Minus, Plus, Trash2, Sliders, Check, RotateCcw, AlertTriangle, Tag, Sparkles } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { formatCurrency, getCurrencySymbol } from '../../utils/format';
+import { resolveIsExclusiveTax } from '../../utils/taxUtils';
 import Modal from '../ui/Modal';
 import toast from 'react-hot-toast';
 
@@ -118,7 +119,7 @@ const CartItemEditModal = ({
 
     const taxableAmount = Math.max(0, rawSubtotal - discountAmount);
     const taxPercent = (item.taxPercent !== undefined && item.taxPercent !== null) ? item.taxPercent : 0;
-    const isExclusive = !!item.isExclusiveTax;
+    const isExclusive = resolveIsExclusiveTax(item);
     const taxAmount = isExclusive ? (taxableAmount * taxPercent) / 100 : 0;
     const lineTotal = isExclusive ? taxableAmount + taxAmount : taxableAmount;
 

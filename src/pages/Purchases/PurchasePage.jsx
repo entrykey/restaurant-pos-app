@@ -1360,8 +1360,18 @@ const PurchasePage = () => {
             includeCode,
             includePrice,
             includeLogo,
+            includeShopName,
+            includeMRP,
             includeBatch,
             includeExpiry,
+            includeUnit,
+            showNameLabel,
+            showCodeLabel,
+            showPriceLabel,
+            showMRPLabel,
+            showBatchLabel,
+            showExpiryLabel,
+            showUnitLabel,
             customText,
             batchOverride,
             expiryOverride,
@@ -1370,6 +1380,10 @@ const PurchasePage = () => {
             labelHeight,
             labelGapX,
             labelGapY,
+            barcodeHeight = 30,
+            baseFontSize = 10,
+            printMode = 'ROLL',
+            labelsPerRow = 1,
             elementsOrder
         } = barcodePrintDialog;
         if (!barcode || !barcode.fullUrl) {
@@ -1393,30 +1407,41 @@ const PurchasePage = () => {
         const logoUrl = includeLogo && shopInfo?.logoUrl
             ? (shopInfo.logoUrl.startsWith("http") ? shopInfo.logoUrl : `${root}${shopInfo.logoUrl}`)
             : null;
+        const unitStr = item?.unitId?.shortName || item?.unitId?.name || item?.unitName || item?.unit || "";
 
         const renderLabelInner = () => {
             const parts = [];
-            elementsOrder.forEach((key) => {
+            (elementsOrder || []).forEach((key) => {
+                if (key === "shopName" && includeShopName && shopInfo?.name) {
+                    parts.push(`<div class="slot line shop-name" style="font-weight:700;">${shopInfo.name}</div>`);
+                }
                 if (key === "logo" && logoUrl) {
-                    parts.push(`<div class="slot logo"><img src="${logoUrl}" alt="Logo" /></div>`);
+                    parts.push(`<div class="slot logo"><img class="logo-img" src="${logoUrl}" alt="Logo" /></div>`);
                 }
                 if (key === "barcode") {
-                    parts.push(`<div class="slot barcode"><img src="${barcode.fullUrl}" alt="Barcode" /></div>`);
+                    parts.push(`<div class="slot barcode"><img class="barcode-img" src="${barcode.fullUrl}" alt="Barcode" /></div>`);
                 }
                 if (key === "name" && includeName && item?.name) {
-                    parts.push(`<div class="slot line name">${item.name}</div>`);
+                    parts.push(`<div class="slot line name">${showNameLabel ? 'Item: ' : ''}${item.name}</div>`);
                 }
                 if (key === "code" && includeCode && item?.itemCode) {
-                    parts.push(`<div class="slot line code">${item.itemCode}</div>`);
+                    parts.push(`<div class="slot line code">${showCodeLabel ? 'Code: ' : ''}${item.itemCode}</div>`);
                 }
-                if (key === "price" && includePrice && item?.purchasePrice != null) {
-                    parts.push(`<div class="slot line price">${formatCurrency ? formatCurrency(item.purchasePrice) : Number(item.purchasePrice).toFixed(2)}</div>`);
+                if (key === "unit" && includeUnit && unitStr) {
+                    parts.push(`<div class="slot line unit">${showUnitLabel ? 'Unit: ' : ''}${unitStr}</div>`);
+                }
+                if (key === "price" && includePrice && (item?.sellingPrice != null || item?.purchasePrice != null)) {
+                    const pVal = item?.sellingPrice ?? item?.purchasePrice;
+                    parts.push(`<div class="slot line price">${showPriceLabel ? 'Price: ' : ''}${formatCurrency ? formatCurrency(pVal) : Number(pVal).toFixed(2)}</div>`);
+                }
+                if (key === "mrp" && includeMRP && item?.mrp != null) {
+                    parts.push(`<div class="slot line mrp">${showMRPLabel ? 'MRP: ' : ''}${formatCurrency ? formatCurrency(item.mrp) : Number(item.mrp).toFixed(2)}</div>`);
                 }
                 if (key === "batch" && includeBatch && effectiveBatch) {
-                    parts.push(`<div class="slot line batch">Batch: ${effectiveBatch}</div>`);
+                    parts.push(`<div class="slot line batch">${showBatchLabel ? 'Batch: ' : ''}${effectiveBatch}</div>`);
                 }
                 if (key === "expiry" && includeExpiry && effectiveExpiry) {
-                    parts.push(`<div class="slot line expiry">Expiry: ${effectiveExpiry}</div>`);
+                    parts.push(`<div class="slot line expiry">${showExpiryLabel ? 'Exp: ' : ''}${effectiveExpiry}</div>`);
                 }
                 if (key === "custom" && customText) {
                     parts.push(`<div class="slot line custom">${customText}</div>`);
@@ -1441,12 +1466,15 @@ const PurchasePage = () => {
     <meta charset="utf-8" />
     <title>Barcode Labels</title>
     <style>
-      @page { margin: 5mm; }
+      @page {
+        ${printMode === 'ROLL' ? `size: ${(labelWidth * (labelsPerRow || 1)) + (labelGapX * ((labelsPerRow || 1) - 1))}mm ${labelHeight}mm;` : 'size: auto;'}
+        margin: ${printMode === 'ROLL' ? '0' : '10mm'};
+      }
       body {
         font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-        font-size: 10px;
+        font-size: ${baseFontSize}px;
         margin: 0;
-        padding: 4mm;
+        padding: 0;
       }
       .labels {
         display: flex;
@@ -1457,21 +1485,32 @@ const PurchasePage = () => {
       .labels.columns { flex-direction: column; }
       .label {
         width: ${labelWidth}mm;
-        min-height: ${labelHeight}mm;
-        border: 1px solid #ccc;
-        padding: 2mm;
+        height: ${labelHeight}mm;
+        padding: 1mm;
         box-sizing: border-box;
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
         text-align: center;
+        overflow: hidden;
+        page-break-inside: avoid;
+        break-inside: avoid;
       }
-      .label img {
-        max-width: 100%;
-        max-height: ${labelHeight * 0.4}mm;
-        height: auto;
-        margin-bottom: 0.5mm;
+      .label img.barcode-img {
+        display: block;
+        width: auto;
+        max-width: 95%;
+        max-height: ${barcodeHeight}%;
+        margin: 0 auto;
+        padding-bottom: 0.5mm;
+      }
+      .label img.logo-img {
+        display: block;
+        width: auto;
+        max-width: 80%;
+        max-height: 12mm;
+        margin: 0 auto;
       }
       .slot {
         margin: 0;

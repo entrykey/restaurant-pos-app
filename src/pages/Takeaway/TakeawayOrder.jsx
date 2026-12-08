@@ -38,6 +38,7 @@ import { useApp } from "../../context/AppContext";
 import { itemService, customerService, api, loyaltyService } from "../../services/api";
 import { DEFAULT_ITEM_IMAGE, getBingImage } from "../../utils/getImage";
 import { useTheme } from "../../context/ThemeContext";
+import { resolveIsExclusiveTax } from "../../utils/taxUtils";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useOrder } from "../../context/OrderContext";
 import { useTakeaway } from "./TakeawayContext";
@@ -1131,7 +1132,7 @@ const TakeawayOrder = ({
 
             {/* Desktop Overlay POS Tab Bar with max-width constraint — never expands over header or cart */}
             {shouldShowPosTabBar && (
-                <div className="hidden lg:block absolute top-2 left-1/2 -translate-x-1/2 z-30 pointer-events-none max-w-[calc(100%-480px)]">
+                <div className="hidden lg:block absolute top-2 left-1/2 -translate-x-1/2 z-50 pointer-events-none max-w-[calc(100%-480px)]">
                     <PosTabBar view={view || (isTakeaway ? 'takeaway' : 'direct-sale')} />
                 </div>
             )}
@@ -1200,7 +1201,7 @@ const TakeawayOrder = ({
                             type="button"
                             onClick={() => setIsMenuQrOpen(true)}
                             disabled={!menuQrUrl}
-                            className="relative z-40 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-black shadow-sm transition-all active:scale-95 cursor-pointer shrink-0"
+                            className="relative z-20 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-black shadow-sm transition-all active:scale-95 cursor-pointer shrink-0"
                             title="Download customer menu QR code"
                         >
                             <QrCode size={15} />
@@ -1727,7 +1728,7 @@ const TakeawayOrder = ({
                                                                 </span>
                                                             )}
                                                             <span className={`text-[10px] ${theme.textMuted} font-semibold`}>
-                                                                ({(item.taxPercent !== undefined && item.taxPercent !== null) ? item.taxPercent : (settings?.defaultTaxPercent || 0)}% {item.isExclusiveTax ? 'Excl. Tax' : 'Incl. Tax'})
+                                                                ({(item.taxPercent !== undefined && item.taxPercent !== null) ? item.taxPercent : (settings?.defaultTaxPercent || 0)}% {resolveIsExclusiveTax(item) ? 'Excl. Tax' : 'Incl. Tax'})
                                                             </span>
                                                         </div>
                                                     </div>
