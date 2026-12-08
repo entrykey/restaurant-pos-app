@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { formatCurrency } from "../utils/format";
 import { offerService } from "../services/api";
+import { resolveIsExclusiveTax } from "../utils/taxUtils";
 
 const OrderContext = createContext();
 
@@ -136,7 +137,7 @@ export const OrderProvider = ({ children }) => {
         const getBaseLineTotal = (i) => {
             const lineTotal = calculateItemTotal(i);
             const rate = (i.taxPercent !== undefined && i.taxPercent !== null) ? Number(i.taxPercent) : taxPercent;
-            const isExclusive = i.isExclusiveTax !== undefined ? i.isExclusiveTax : false;
+            const isExclusive = resolveIsExclusiveTax(i);
             return isExclusive ? lineTotal : lineTotal / (1 + rate / 100);
         };
 
@@ -436,7 +437,7 @@ export const OrderProvider = ({ children }) => {
             const lineRate = (item.taxPercent !== undefined && item.taxPercent !== null)
                 ? Number(item.taxPercent)
                 : taxPercent;
-            const isExclusive = item.isExclusiveTax !== undefined ? item.isExclusiveTax : false;
+            const isExclusive = resolveIsExclusiveTax(item);
 
             let itemTax = 0;
             if (isExclusive) {

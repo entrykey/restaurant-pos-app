@@ -528,7 +528,7 @@ export function printBill({
 
   const settlementHtml = isFullyPaid
     ? `<div class="row bold" style="margin-top:6px; color:#16a34a;"><span>Payment Status</span><span>FULLY PAID</span></div>
-       ${paymentMethod ? `<div class="row" style="margin-top:2px;"><span class="muted">Payment Mode</span><span>${escapeHtml(paymentMethod)}</span></div>` : ""}`
+       ${formatSettings.includePaymentMethod !== false && paymentMethod ? `<div class="row" style="margin-top:2px;"><span class="muted">Payment Mode</span><span>${escapeHtml(paymentMethod)}</span></div>` : ""}`
     : `<div class="row bold" style="margin-top:6px; color:${statusColor};"><span>Payment Status</span><span>${escapeHtml(statusText)}</span></div>
        ${paidAmt > 0 ? `<div class="row" style="margin-top:2px;"><span class="muted">Amount Paid</span><span>${escapeHtml(formatCurrency(paidAmt))}</span></div>` : ""}
        <div class="row bold" style="color:#dc2626; margin-top:2px;"><span>Balance Due</span><span>${escapeHtml(formatCurrency(remainingBal))}</span></div>`;
@@ -704,7 +704,7 @@ export function getBillA4Html({
 
   const settlementHtmlA4 = isFullyPaidA4
     ? `<div class="row bold" style="margin-top:8px; color:#16a34a; font-weight:900;"><span>Payment Status</span><span>FULLY PAID</span></div>
-       ${paymentMethodLabel ? `<div class="row" style="margin-top:4px;"><span class="muted">Payment Mode</span><span>${escapeHtml(paymentMethodLabel)}</span></div>` : ""}`
+       ${formatSettings.includePaymentMethod !== false && paymentMethodLabel ? `<div class="row" style="margin-top:4px;"><span class="muted">Payment Mode</span><span>${escapeHtml(paymentMethodLabel)}</span></div>` : ""}`
     : `<div class="row bold" style="margin-top:8px; color:${statusColorA4}; font-weight:900;"><span>Payment Status</span><span>${escapeHtml(statusTextA4)}</span></div>
        ${paidAmtA4 > 0 ? `<div class="row" style="margin-top:4px;"><span class="muted">Amount Paid</span><span>${escapeHtml(formatCurrency(paidAmtA4))}</span></div>` : ''}
        <div class="row bold" style="color:#dc2626; font-weight:900; margin-top:4px;"><span>Balance Due</span><span>${escapeHtml(formatCurrency(remainingBalA4))}</span></div>`;
@@ -767,7 +767,7 @@ export function getBillA4Html({
         </div>
       </div>
 
-      <div class="grid">
+      <div class="grid" style="${formatSettings.includeCustomer === false ? 'grid-template-columns: 1fr;' : ''}">
         <div class="box">
           <h3>Sold By</h3>
           ${formatSettings.includeShopName !== false ? `<div class="name">${escapeHtml(header?.shopName || "")}</div>` : ""}
@@ -776,6 +776,7 @@ export function getBillA4Html({
           ${showGst ? `<div class="line">GSTIN: ${escapeHtml(extraInfo.gstNumber)}</div>` : ""}
           ${showFssai ? `<div class="line">FSSAI: ${escapeHtml(extraInfo.fssai)}</div>` : ""}
         </div>
+        ${formatSettings.includeCustomer !== false ? `
         <div class="box">
           <h3>Billed To</h3>
           <div class="name">${escapeHtml(custName)}</div>
@@ -783,6 +784,7 @@ export function getBillA4Html({
           ${custPhone ? `<div class="line">Ph: ${escapeHtml(custPhone)}</div>` : ""}
           ${custGst ? `<div class="line"><strong>GSTIN:</strong> ${escapeHtml(custGst)}</div>` : `<div class="line" style="color:#64748b; font-size:11px;">GSTIN: Unregistered Person (URP)</div>`}
         </div>
+        ` : ""}
       </div>
 
       <table>

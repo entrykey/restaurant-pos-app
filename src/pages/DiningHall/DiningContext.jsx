@@ -5,6 +5,8 @@ import api, { tableService, tableMergeService, diningCategoryService } from "../
 import { reservationsService } from "../Reservations/ReservationsService";
 import { deduplicateCartItems } from "../../utils/cartStockUtils";
 
+import { resolveIsExclusiveTax } from "../../utils/taxUtils";
+
 const DiningContext = createContext();
 
 export const useDining = () => useContext(DiningContext);
@@ -225,7 +227,8 @@ export const DiningProvider = ({ children }) => {
                             name: item.itemId?.name || item.itemName,
                             price: item.price ?? item.itemId?.pricing?.sellingPrice ?? 0,
                             sellingPrice: item.price ?? item.itemId?.pricing?.sellingPrice ?? 0,
-                            taxPercent: item.taxPercent ?? 0,
+                            taxPercent: item.taxPercent ?? item.itemId?.taxPercent ?? 0,
+                            isExclusiveTax: resolveIsExclusiveTax(item),
                             sentQuantity: sentQty,
                         };
                     });
