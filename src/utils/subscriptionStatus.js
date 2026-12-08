@@ -34,15 +34,23 @@ export function isSubscriptionPaymentPending(organization) {
     return st === "pending_payment" || st === "pending";
 }
 
+export function isSubscriptionTrial(user, organization) {
+    if (isSubscriptionPaymentPending(organization)) return false;
+    const orgStatus = String(organization?.subscriptionStatus || "").toLowerCase();
+    if (orgStatus === "trial") return true;
+    const userStatus = String(user?.subscription?.status || "").toLowerCase();
+    if (userStatus === "trial") return true;
+    return user?.subscription?.isTrial === true && orgStatus !== "active" && orgStatus !== "paid";
+}
+
 /** Plan name for sidebar badge (not including " PLAN " suffix). */
 export function getSubscriptionPlanLabel(user, organization) {
-    if (user?.subscription?.active && user?.subscription?.plan) {
-        return user.subscription.plan;
-    }
-    const pn = organization?.planName;
-    if (pn && pn !== "Waiting for payment confirmation" && pn !== "No Active Plan") {
-        return pn;
-    }
-    if (user?.subscription?.plan) return user.subscription.plan;
-    return "Active";
+    const raw =
+        (user?.subscription?.active && user?.subscription?.plan) ||
+        (organization?.planName && organization.planName !== "Waiting for payment confirmation" && organization.planName !== "No Active Plan"
+            ? organization.planName
+            : null) ||
+        user?.subscription?.plan ||
+        "Active";
+    return String(raw).replace(/\s+plan$/i, "").trim() || "Active";
 }

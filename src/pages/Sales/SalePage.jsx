@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import {
     ArrowLeft, Save, Plus, Trash2, Search, User, Building, Package,
-    Check, X, Phone, MapPin, Loader2, ShoppingBag, CreditCard, Banknote, Printer,
-    Layers, FileText, FileCheck
+    Check, X, Phone, Mail, MapPin, Loader2, ShoppingBag, CreditCard, Banknote, Printer,
+    Layers, FileText, FileCheck, ChevronRight
 } from "lucide-react";
 import { useNavigate, Link } from "react-router-dom";
 import { itemService, taxService, unitService, orderService, customerService } from "../../services/api";
@@ -66,6 +66,16 @@ const SalePage = () => {
 
     const [customerSearch, setCustomerSearch] = useState("");
     const [showCustomerResults, setShowCustomerResults] = useState(false);
+    const customerContainerRef = useRef(null);
+    const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
+    const [savingCustomer, setSavingCustomer] = useState(false);
+    const [customerFormData, setCustomerFormData] = useState({
+        name: "",
+        phone: "",
+        email: "",
+        taxId: "",
+        address: "",
+    });
     const [isProductModalOpen, setIsProductModalOpen] = useState(false);
     const [productPrefillData, setProductPrefillData] = useState(null);
     const [discountType, setDiscountType] = useState('flat'); // 'flat' | 'percent'
@@ -531,12 +541,71 @@ const SalePage = () => {
         }
     };
 
+    useEffect(() => {
+        const handleClickOutside = (e) => {
+            if (customerContainerRef.current && !customerContainerRef.current.contains(e.target)) {
+                setShowCustomerResults(false);
+            }
+        };
+        document.addEventListener("mousedown", handleClickOutside);
+        return () => document.removeEventListener("mousedown", handleClickOutside);
+    }, []);
+
+    const handleOpenCustomerModal = () => {
+        const trimmed = (customerSearch || "").trim();
+        const isDigits = /^\d+$/.test(trimmed);
+        setCustomerFormData({
+            name: !isDigits ? trimmed : "",
+            phone: isDigits ? trimmed : "",
+            email: "",
+            taxId: "",
+            address: "",
+        });
+        setIsCustomerModalOpen(true);
+    };
+
+    const handleSaveCustomer = async (e) => {
+        e.preventDefault();
+        const name = customerFormData.name.trim();
+        if (!name) {
+            toast.error("Customer name is required");
+            return;
+        }
+        setSavingCustomer(true);
+        try {
+            const payload = {
+                name,
+                phone: customerFormData.phone.trim() || undefined,
+                email: customerFormData.email.trim() || undefined,
+                taxId: customerFormData.taxId.trim() || undefined,
+                address: customerFormData.address.trim() || undefined,
+                branchId: formData.branchId || activeBranchId || undefined,
+                status: "ACTIVE",
+            };
+            const res = await customerService.createCustomer(payload);
+            const created = res?.data || res;
+            const createdId = created?._id || created?.id;
+            if (createdId) {
+                setCustomers((prev) => [created, ...prev.filter((c) => (c._id || c.id) !== createdId)]);
+                setFormData((prev) => ({ ...prev, customerId: createdId }));
+                setCustomerSearch(created.name || name);
+            }
+            setIsCustomerModalOpen(false);
+            toast.success("Customer added and selected");
+        } catch (err) {
+            console.error("Create customer error:", err);
+            toast.error(err?.response?.data?.message || err?.message || "Failed to create customer");
+        } finally {
+            setSavingCustomer(false);
+        }
+    };
+
     return (
         <div className={`min-h-full ${theme.pageBg} p-3 md:p-8`}>
             <div className="max-w-[1400px] mx-auto space-y-4 md:space-y-8 pb-10">
                 <div className="mb-2">
                     <Link to="/sales-history" className={`inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-widest transition-colors hover:opacity-70 ${theme.textMuted}`}>
-                        <ArrowLeft size={14} /> Back to Purchases
+                        <ArrowLeft size={14} /> Back to Sales
                     </Link>
                 </div>
 
@@ -554,7 +623,7 @@ const SalePage = () => {
                 <form onSubmit={handleSubmit} className="space-y-4 md:space-y-6">
                     <div className={`${theme.surfaceBg} rounded-2xl md:rounded-3xl shadow-lg p-4 md:p-6 lg:p-7 border ${theme.borderLight}`}>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-8">
-                            <div className="space-y-3">
+                            <div className="space-y-3" ref={customerContainerRef}>
                                 <label className={`flex items-center gap-2 text-[10px] font-black uppercase tracking-widest px-1 ${theme.textMuted}`}>
                                     <User size={12} /> Customer <span className="opacity-50">(optional)</span>
                                 </label>
@@ -593,8 +662,8 @@ const SalePage = () => {
                                                     className={`w-full pl-12 pr-4 py-4 border-2 border-transparent focus:border-indigo-500 rounded-2xl outline-none transition-all font-bold ${theme.inputBg} ${theme.textPrimary}`}
                                                 />
                                             </div>
-                                            {showCustomerResults && customerSearch && (
-                                                <div className={`absolute top-full left-0 right-0 mt-2 rounded-2xl shadow-2xl border z-[2000] overflow-hidden divide-y ${theme.surfaceBg} ${theme.borderLight}`}>
+                                            {showCustomerResults && (
+                                                <div className={`absolute top-full left-0 right-0 mt-2 rounded-2xl shadow-2xl border z-[2000] overflow-hidden divide-y max-h-80 overflow-y-auto ${theme.surfaceBg} ${theme.borderLight}`}>
                                                     {filteredCustomers.map((c) => (
                                                         <button
                                                             key={c._id}
@@ -616,10 +685,26 @@ const SalePage = () => {
                                                         </button>
                                                     ))}
                                                     {filteredCustomers.length === 0 && (
-                                                        <div className={`p-4 text-center text-xs font-bold ${theme.textMuted}`}>
-                                                            No customers found — sale will be walk-in
+                                                        <div className={`p-4 text-center text-xs font-bold uppercase ${theme.textMuted}`}>
+                                                            No customers found
                                                         </div>
                                                     )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setShowCustomerResults(false);
+                                                            handleOpenCustomerModal();
+                                                        }}
+                                                        className={`w-full p-4 text-left hover:bg-indigo-50 dark:hover:bg-indigo-900/20 flex items-center justify-between group transition-colors border-t ${theme.borderLight}`}
+                                                    >
+                                                        <div className="flex items-center gap-3">
+                                                            <div className="bg-indigo-100 dark:bg-indigo-900/40 p-2 rounded-xl text-indigo-600 dark:text-indigo-400 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
+                                                                <Plus size={18} />
+                                                            </div>
+                                                            <div className="font-black text-indigo-600 dark:text-indigo-400">Add New Customer</div>
+                                                        </div>
+                                                        <ChevronRight size={18} className="text-indigo-400 opacity-0 group-hover:opacity-100 transition-all -translate-x-4 group-hover:translate-x-0" />
+                                                    </button>
                                                 </div>
                                             )}
                                         </>
@@ -1198,6 +1283,103 @@ const SalePage = () => {
                     </div>
                 </form>
             </div>
+
+            {isCustomerModalOpen && (
+                <div className="fixed inset-0 z-[2000] flex items-end md:items-center justify-center bg-black/60 backdrop-blur-sm md:p-8">
+                    <div className={`w-full max-w-2xl h-full md:h-auto md:max-h-[90vh] overflow-hidden md:rounded-[32px] shadow-2xl relative flex flex-col ${theme.surfaceBg}`}>
+                        <div className={`p-6 md:p-8 border-b sticky top-0 z-10 flex justify-between items-center ${theme.surfaceBg} ${theme.borderLight}`}>
+                            <h3 className={`text-lg md:text-2xl font-black flex items-center gap-3 ${theme.textHeading}`}>
+                                <Plus className="text-indigo-600" />
+                                Add New Customer
+                            </h3>
+                            <button
+                                type="button"
+                                onClick={() => setIsCustomerModalOpen(false)}
+                                className="p-2 bg-gray-100 hover:bg-gray-200 rounded-full transition-colors"
+                            >
+                                <X size={20} className="text-gray-600" />
+                            </button>
+                        </div>
+                        <form onSubmit={handleSaveCustomer} className="p-6 md:p-8 space-y-6 overflow-y-auto">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div className="space-y-2">
+                                    <label className={`text-xs font-black uppercase ${theme.textMuted}`}>Customer Name *</label>
+                                    <input
+                                        required
+                                        className={`w-full p-4 border rounded-2xl outline-none focus:border-indigo-500 transition-all font-bold ${theme.inputBg} ${theme.borderLight} ${theme.textPrimary}`}
+                                        value={customerFormData.name}
+                                        onChange={(e) => setCustomerFormData({ ...customerFormData, name: e.target.value })}
+                                        placeholder="Enter customer name"
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <label className={`text-xs font-black uppercase ${theme.textMuted}`}>Phone Number</label>
+                                    <div className="relative">
+                                        <Phone className={`absolute left-4 top-4 ${theme.textSecondary}`} size={20} />
+                                        <input
+                                            className={`w-full pl-12 pr-4 py-4 border rounded-2xl outline-none focus:border-indigo-500 transition-all font-bold ${theme.inputBg} ${theme.borderLight} ${theme.textPrimary}`}
+                                            value={customerFormData.phone}
+                                            onChange={(e) => setCustomerFormData({ ...customerFormData, phone: e.target.value })}
+                                            placeholder="Enter mobile number"
+                                        />
+                                    </div>
+                                </div>
+                                <div className="space-y-2">
+                                    <label className={`text-xs font-black uppercase ${theme.textMuted}`}>Email Address</label>
+                                    <div className="relative">
+                                        <Mail className={`absolute left-4 top-4 ${theme.textSecondary}`} size={20} />
+                                        <input
+                                            type="email"
+                                            className={`w-full pl-12 pr-4 py-4 border rounded-2xl outline-none focus:border-indigo-500 transition-all font-bold ${theme.inputBg} ${theme.borderLight} ${theme.textPrimary}`}
+                                            value={customerFormData.email}
+                                            onChange={(e) => setCustomerFormData({ ...customerFormData, email: e.target.value })}
+                                            placeholder="name@domain.com"
+                                        />
+                                    </div>
+                                </div>
+                                <div className="space-y-2">
+                                    <label className={`text-xs font-black uppercase ${theme.textMuted}`}>Tax ID / GSTIN</label>
+                                    <input
+                                        className={`w-full p-4 border rounded-2xl outline-none focus:border-indigo-500 transition-all font-bold ${theme.inputBg} ${theme.borderLight} ${theme.textPrimary}`}
+                                        value={customerFormData.taxId}
+                                        onChange={(e) => setCustomerFormData({ ...customerFormData, taxId: e.target.value })}
+                                        placeholder="Optional GSTIN / Tax ID"
+                                    />
+                                </div>
+                                <div className="space-y-2 md:col-span-2">
+                                    <label className={`text-xs font-black uppercase ${theme.textMuted}`}>Address</label>
+                                    <div className="relative">
+                                        <MapPin className={`absolute left-4 top-4 ${theme.textSecondary}`} size={20} />
+                                        <input
+                                            className={`w-full pl-12 pr-4 py-4 border rounded-2xl outline-none focus:border-indigo-500 transition-all font-bold ${theme.inputBg} ${theme.borderLight} ${theme.textPrimary}`}
+                                            value={customerFormData.address}
+                                            onChange={(e) => setCustomerFormData({ ...customerFormData, address: e.target.value })}
+                                            placeholder="Optional address"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="flex justify-end gap-3 pt-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsCustomerModalOpen(false)}
+                                    className={`px-6 py-3 rounded-2xl font-black uppercase text-xs ${theme.mode === "dark" ? "bg-gray-800 text-gray-300" : "bg-gray-100 text-gray-600"}`}
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={savingCustomer}
+                                    className="px-6 py-3 rounded-2xl font-black uppercase text-xs bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-2 shadow-lg shadow-indigo-600/20 disabled:opacity-50"
+                                >
+                                    {savingCustomer ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+                                    {savingCustomer ? "Saving..." : "Save Customer"}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
 
             {isProductModalOpen && (
                 <div className="fixed inset-0 z-[2000] flex items-end md:items-center justify-center bg-black/60 backdrop-blur-sm md:p-8">

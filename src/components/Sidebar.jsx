@@ -48,6 +48,7 @@ import {
     computeUserHasActiveSubscription,
     getSubscriptionPlanLabel,
     isSubscriptionPaymentPending,
+    isSubscriptionTrial,
 } from "../utils/subscriptionStatus";
 import { useTakeaway } from "../pages/Takeaway/TakeawayContext";
 
@@ -116,8 +117,9 @@ const Sidebar = ({
 
     const hasActiveSubscription = computeUserHasActiveSubscription(user, organization);
     const paymentPending = isSubscriptionPaymentPending(organization);
+    const isTrialSubscription = hasActiveSubscription && !paymentPending && isSubscriptionTrial(user, organization);
     const planBadgeLabel = getSubscriptionPlanLabel(user, organization);
-    const subscriptionEndRaw = user?.subscription?.endDate || organization?.subscriptionEndDate;
+    const subscriptionEndRaw = organization?.subscriptionEndDate || user?.subscription?.endDate;
 
     const getShopPrefix = () => {
         const segs = String(location.pathname || "/").split("/").filter(Boolean);
@@ -721,29 +723,33 @@ const Sidebar = ({
 
                             <div className={`p-4 rounded-3xl border ${paymentPending
                                 ? 'border-amber-500/30 bg-amber-500/5'
-                                : hasActiveSubscription
-                                    ? 'border-emerald-500/30 bg-emerald-500/5'
-                                    : 'border-red-500/30 bg-red-500/5'
+                                : isTrialSubscription
+                                    ? 'border-amber-500/30 bg-amber-500/5'
+                                    : hasActiveSubscription
+                                        ? 'border-emerald-500/30 bg-emerald-500/5'
+                                        : 'border-red-500/30 bg-red-500/5'
                                 }`}>
                                 <div className="flex items-center gap-2 mb-2">
                                     <CreditCard size={14} className={
-                                        paymentPending
+                                        paymentPending || isTrialSubscription
                                             ? 'text-amber-500'
                                             : hasActiveSubscription
                                                 ? 'text-emerald-500'
                                                 : 'text-red-500'
                                     } />
-                                    <span className={`text-[10px] font-black uppercase tracking-widest ${paymentPending
-                                        ? 'text-amber-600'
+                                    <span className={`text-[10px] font-black uppercase tracking-widest ${paymentPending || isTrialSubscription
+                                        ? 'text-amber-500'
                                         : hasActiveSubscription
                                             ? 'text-emerald-600'
                                             : 'text-red-600'
                                         }`}>
                                         {paymentPending
                                             ? 'PAYMENT PENDING'
-                                            : hasActiveSubscription
-                                                ? `${planBadgeLabel} PLAN`
-                                                : 'NO ACTIVE PLAN'}
+                                            : isTrialSubscription
+                                                ? `FREE TRIAL`
+                                                : hasActiveSubscription
+                                                    ? `${planBadgeLabel} PLAN`
+                                                    : 'NO ACTIVE PLAN'}
                                     </span>
                                 </div>
 
@@ -764,6 +770,20 @@ const Sidebar = ({
                                 ) : paymentPending ? (
                                     <div className="text-[9px] font-bold text-amber-600/80 leading-tight">
                                         Waiting for super admin to confirm payment.
+                                    </div>
+                                ) : isTrialSubscription ? (
+                                    <div className="space-y-2">
+                                        <div className="text-[9px] font-bold text-amber-400/90">
+                                            {planBadgeLabel} · Ends: {subscriptionEndRaw ? new Date(subscriptionEndRaw).toLocaleDateString() : '—'}
+                                        </div>
+                                        {user?.isOwner && (
+                                            <button
+                                                onClick={() => { setView('organization'); goTo('/organization'); }}
+                                                className="w-full py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-[10px] font-black transition-all shadow-lg shadow-amber-500/20"
+                                            >
+                                                SUBSCRIBE NOW
+                                            </button>
+                                        )}
                                     </div>
                                 ) : (
                                     <div className="text-[9px] font-bold text-emerald-600/70">

@@ -1266,6 +1266,7 @@ const AppContent = () => {
                 quantityFactor: item.selectedVariant ? (item.selectedVariant.quantityFactor || 1) : 1,
                 notes: item.suggestion,
                 taxPercent: itemTaxPercent,
+                isExclusiveTax: resolveIsExclusiveTax(item),
                 taxAmount: parseFloat(((lineTotal * itemTaxPercent) / 100).toFixed(4)),
                 selectedUnit: item.selectedUnit || "PRIMARY",
                 conversionFactor: item.conversionFactor || 1
@@ -2132,6 +2133,7 @@ const AppContent = () => {
                     quantityFactor: item.selectedVariant ? (item.selectedVariant.quantityFactor || 1) : 1,
                     notes: item.suggestion,
                     taxPercent: itemTaxPercent,
+                    isExclusiveTax: resolveIsExclusiveTax(item),
                     taxAmount: ((calculateItemTotal(item) * itemTaxPercent) / 100),
                     selectedUnit: item.selectedUnit || "PRIMARY",
                     conversionFactor: item.conversionFactor || 1

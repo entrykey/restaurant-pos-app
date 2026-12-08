@@ -22,10 +22,21 @@ const MODULE_ALIASES = {
   "OPERATING_EXPENSES": ["EXPENSE_LEDGER", "expense ledger", "6ab12a46fd8bac0f2fbd186e", "OPERATING_EXPENSES"]
 };
 
+const TAKEAWAY_ACTION_ALIASES = [
+  "POS.TAKEAWAY",
+  "pos.takeaway",
+  "POS.DINING.TAKEAWAY",
+  "pos.dining.takeaway",
+];
+
 const ACTION_ALIASES = {
   "MANAGE.EXPENSE": ["MANAGE.EXPENSE", "manage.expense", "6ab12a75fd8bac0f2fbd1ad8"],
   "manage.expense": ["MANAGE.EXPENSE", "manage.expense", "6ab12a75fd8bac0f2fbd1ad8"],
-  "6ab12a75fd8bac0f2fbd1ad8": ["MANAGE.EXPENSE", "manage.expense", "6ab12a75fd8bac0f2fbd1ad8"]
+  "6ab12a75fd8bac0f2fbd1ad8": ["MANAGE.EXPENSE", "manage.expense", "6ab12a75fd8bac0f2fbd1ad8"],
+  "POS.TAKEAWAY": TAKEAWAY_ACTION_ALIASES,
+  "pos.takeaway": TAKEAWAY_ACTION_ALIASES,
+  "POS.DINING.TAKEAWAY": TAKEAWAY_ACTION_ALIASES,
+  "pos.dining.takeaway": TAKEAWAY_ACTION_ALIASES,
 };
 
 const OWNER_FALLBACK_MODULES = [

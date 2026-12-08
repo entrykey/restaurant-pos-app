@@ -6,10 +6,13 @@
  */
 export function resolveIsExclusiveTax(item, taxObj) {
     if (item?.isExclusiveTax === true) return true;
+    if (item?.itemId?.isExclusiveTax === true) return true;
 
     const masterType =
         taxObj?.taxType ||
-        (item?.taxId && typeof item.taxId === "object" ? item.taxId.taxType : null);
+        item?.taxType ||
+        (item?.taxId && typeof item.taxId === "object" ? item.taxId.taxType : null) ||
+        (item?.itemId?.taxId && typeof item.itemId.taxId === "object" ? item.itemId.taxId.taxType : null);
 
     if (masterType && String(masterType).toUpperCase() === "EXCLUSIVE") {
         return true;
