@@ -1924,6 +1924,7 @@ const TakeawayOrder = ({
                                                         type="number"
                                                         min="0.001"
                                                         step={item.sellingType === "Weight" ? "0.01" : "1"}
+                                                        onWheel={(e) => e.currentTarget.blur()}
                                                         value={qtyInputs[itemKey] !== undefined ? qtyInputs[itemKey] : (
                                                             item.sellingType === "Weight" && item.enteredUnit === "g"
                                                                 ? `${parseFloat((item.quantity * 1000).toFixed(0))}`
@@ -1993,7 +1994,7 @@ const TakeawayOrder = ({
                                                 {/* Add / Edit Note Button */}
                                                 <button
                                                     type="button"
-                                                    onClick={() => openNoteModal(idx, item.suggestion)}
+                                                    onClick={() => openNoteModal(item._originalIndex !== undefined ? item._originalIndex : idx, item.suggestion)}
                                                     className={`flex items-center gap-1 ${theme.surfaceBg} px-2.5 py-1.5 rounded-lg border ${theme.borderLight} text-[11px] font-bold ${theme.textMuted} hover:text-indigo-600 hover:border-indigo-300 transition-colors shadow-2xs`}
                                                 >
                                                     <Edit3 size={11} />

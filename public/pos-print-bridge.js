@@ -129,6 +129,8 @@ function buildEscPosKot({
     tableLabel = '',
     printedAt = '',
     staffName = '',
+    notes: orderNotes = '',
+    description: orderDescription = '',
     items = [],
     paperWidthMm = 80,
     autoCut = true,
@@ -169,7 +171,9 @@ function buildEscPosKot({
         const qty = String(item.quantity ?? item.qty ?? 1).padStart(3, ' ');
         const name = String(item.itemName || item.name || 'Item');
         const variant = item.variant ? ` (${item.variant})` : '';
-        const notes = item.notes ? ` [Note: ${item.notes}]` : '';
+        const rawItemNote = item.notes ?? item.note ?? item.description ?? item.suggestion ?? item.specialInstructions ?? '';
+        const trimmedItemNote = typeof rawItemNote === 'string' ? rawItemNote.trim() : String(rawItemNote || '').trim();
+        const notes = trimmedItemNote ? ` [Note: ${trimmedItemNote}]` : '';
 
         buffers.push(Buffer.from([0x1B, 0x45, 0x01]));
         buffers.push(Buffer.from(`${qty}  ${name}${variant}\n`));
@@ -179,6 +183,12 @@ function buildEscPosKot({
             buffers.push(Buffer.from(`     ${notes}\n`));
         }
     });
+
+    const resolvedOrderNote = String(orderNotes || orderDescription || '').trim();
+    if (resolvedOrderNote) {
+        buffers.push(Buffer.from(divider));
+        buffers.push(Buffer.from(`Note: ${resolvedOrderNote}\n`));
+    }
 
     buffers.push(Buffer.from(divider));
     buffers.push(Buffer.from([0x1B, 0x61, 0x01]));

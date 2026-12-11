@@ -6,7 +6,6 @@
 
 // Organization module
 export const ORGANIZATION_VIEW = "organization.view";
-export const ORGANIZATION_CREATE = "organization.create";
 export const ORGANIZATION_EDIT = "organization.edit";
 export const ORGANIZATION_DELETE = "organization.delete";
 export const BRANCH_VIEW = "branch.view";
@@ -74,7 +73,6 @@ export const OFFER_MANAGE = "OFFER.MANAGE";
 export const OWNER_DASHBOARD = "OWNER.DASHBOARD";
 
 // Reports module
-export const REPORTS_VIEW = "VIEW.REPORTS";
 export const STOCK_WISE_REPORT = "STOCK.WISE.REPORT";
 export const MANAGE_DELIVERY_REQUESTS = "MANAGE.DELIVERY.REQUESTS";
 export const DELIVERY_COLLECTION = "DELIVERY.COLLECTION";
@@ -82,10 +80,16 @@ export const DELIVERY_COLLECTION = "DELIVERY.COLLECTION";
 // Expense module
 export const MANAGE_EXPENSE = "MANAGE.EXPENSE";
 
+// Sales History summary card permissions
+export const MANAGE_SALES_TOTALSALES = "MANAGE.SALES.TOTALSALES";
+export const MANAGE_SALES_TOTALPAID = "MANAGE.SALES.TOTALPAID";
+export const MANAGE_SALES_TOTALDUE = "MANAGE.SALES.TOTALDUE";
+export const MANAGE_SALES_ESTPROFIT = "MANAGE.SALES.ESTPROFIT";
+export const MANAGE_SALES_AVGORDER = "MANAGE.SALES.AVGORDER";
+
 /** Single object for use in components: ACTIONS.ORGANIZATION_VIEW, etc. */
 export const ACTIONS = Object.freeze({
   ORGANIZATION_VIEW,
-  ORGANIZATION_CREATE,
   ORGANIZATION_EDIT,
   ORGANIZATION_DELETE,
   BRANCH_VIEW,
@@ -125,7 +129,6 @@ export const ACTIONS = Object.freeze({
   OWNER_DASHBOARD,
   ATTENDANCE_POLICIES,
   ATTENDANCE_LOGS,
-  REPORTS_VIEW,
   POS_DINING_TAKEAWAY,
   POS_DINING_JOINTABLES,
   RESERVATION_CREATING,
@@ -133,4 +136,9 @@ export const ACTIONS = Object.freeze({
   MANAGE_DELIVERY_REQUESTS,
   DELIVERY_COLLECTION,
   MANAGE_EXPENSE,
+  MANAGE_SALES_TOTALSALES,
+  MANAGE_SALES_TOTALPAID,
+  MANAGE_SALES_TOTALDUE,
+  MANAGE_SALES_ESTPROFIT,
+  MANAGE_SALES_AVGORDER,
 });
