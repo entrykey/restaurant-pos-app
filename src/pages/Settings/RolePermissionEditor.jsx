@@ -3,6 +3,8 @@ import { X, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
 import api, { roleService, subscriptionService } from "../../services/api";
 import { useTheme } from "../../context/ThemeContext";
 import { useApp } from "../../context/AppContext";
+import { hasRequiredDashboardPermission } from "../../utils/roleValidation";
+import toast from "react-hot-toast";
 
 const RolePermissionEditor = ({ isOpen, onClose, roleId }) => {
     const { theme } = useTheme();
@@ -127,13 +129,18 @@ const RolePermissionEditor = ({ isOpen, onClose, roleId }) => {
 
     const handleSave = async () => {
         if (!role) return;
+        const permissionsPayload = Object.entries(selectedPermissions)
+            .filter(([_, perms]) => Array.isArray(perms) && perms.length > 0)
+            .map(([module, perms]) => ({ moduleId: module, actions: perms }));
+
+        if (!hasRequiredDashboardPermission(availablePermissions, permissionsPayload)) {
+            toast.error("Please select at least one Dashboard permission for this role");
+            return;
+        }
+
         setIsSaving(true);
 
         try {
-            const permissionsPayload = Object.entries(selectedPermissions)
-                .filter(([_, perms]) => Array.isArray(perms) && perms.length > 0)
-                .map(([module, perms]) => ({ moduleId: module, actions: perms }));
-
             const payload = { permissions: permissionsPayload };
             await roleService.updateRole(role._id, payload);
             alert("System Role permissions updated successfully.");

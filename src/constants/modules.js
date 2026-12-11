@@ -13,7 +13,6 @@ export const MODULES = Object.freeze({
   SETTINGS: "settings",
   STAFF: "staff",
   SERVICE: "service",
-  SUPPLIER: "supplier",
   PARTIES: "PARTIES", // Module for Suppliers + Customers (backend key)
   PURCHASE: "purchase",
   EXPENSE_LEDGER: "EXPENSE_LEDGER",
@@ -30,7 +29,6 @@ export const MODULES = Object.freeze({
   MYATTENDANCE: "MYATTENDANCE",
   MYLEAVES: "MYLEAVES",
   MYSALARY: "MYSALARY",
-  EMPLOYEESALARY: "EMPLOYEESALARY",
   SALE_MARKING: "SALE MARKING",
   SALES_HISTORY: "SALES HISTORY",
   PAY_IN: "pay in",

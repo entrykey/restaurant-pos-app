@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useParams } from "react-router-dom";
-import { ShieldCheck, Plus, X, ChevronDown, ChevronUp, Clock, AlertCircle, Calendar, RefreshCw, Wallet, Sliders, Code, MapPin, Check, Eye, EyeOff } from "lucide-react";
+import { ShieldCheck, Plus, X, ChevronDown, ChevronUp, Clock, AlertCircle, Calendar, RefreshCw, Wallet, Sliders, Code, MapPin, Check, Eye, EyeOff, KeyRound, Copy } from "lucide-react";
 import ThemeLoader from "../../components/ui/ThemeLoader";
 import toast from "react-hot-toast";
+import { hasRequiredDashboardPermission } from "../../utils/roleValidation";
 import CommonTable from "../../components/CommonTable";
 import { PERMISSIONS } from "./StaffService";
 import PayrollManagement from "./PayrollManagement";
@@ -277,6 +278,65 @@ const Staff = ({
     const [editRoleDescription, setEditRoleDescription] = useState("");
     const [editSelectedPermissions, setEditSelectedPermissions] = useState({});
     const [editExpandedModules, setEditExpandedModules] = useState({});
+
+    // Reset Employee Password Modal State
+    const [resetPasswordEmployee, setResetPasswordEmployee] = useState(null);
+    const [resetPasswordInput, setResetPasswordInput] = useState("");
+    const [resetPasswordResult, setResetPasswordResult] = useState("");
+    const [isResettingPassword, setIsResettingPassword] = useState(false);
+    const [isPasswordCopied, setIsPasswordCopied] = useState(false);
+
+    const generateTempPassword = () => {
+        const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789@#";
+        let out = "";
+        for (let i = 0; i < 8; i++) {
+            out += chars.charAt(Math.floor(Math.random() * chars.length));
+        }
+        return out;
+    };
+
+    const openResetPasswordModal = (employee) => {
+        setResetPasswordEmployee(employee);
+        setResetPasswordInput(generateTempPassword());
+        setResetPasswordResult("");
+        setIsPasswordCopied(false);
+    };
+
+    const handleResetPasswordSubmit = async (e) => {
+        if (e) e.preventDefault();
+        if (!resetPasswordEmployee) return;
+        const empId = resetPasswordEmployee._id || resetPasswordEmployee.id;
+        const pwd = resetPasswordInput.trim();
+        if (pwd.length < 4) {
+            toast.error("Password must be at least 4 characters");
+            return;
+        }
+        setIsResettingPassword(true);
+        try {
+            const res = await employeeService.resetPassword(empId, pwd);
+            const finalPwd = res?.password || pwd;
+            setResetPasswordResult(finalPwd);
+            setIsPasswordCopied(false);
+            toast.success(`Password reset for ${resetPasswordEmployee.userId?.name || "staff member"}`);
+        } catch (err) {
+            toast.error(err?.message || "Failed to reset password");
+        } finally {
+            setIsResettingPassword(false);
+        }
+    };
+
+    const handleCopyResetPassword = async () => {
+        const text = resetPasswordResult || resetPasswordInput;
+        if (!text) return;
+        try {
+            await navigator.clipboard.writeText(text);
+            setIsPasswordCopied(true);
+            toast.success("Password copied to clipboard");
+            setTimeout(() => setIsPasswordCopied(false), 2000);
+        } catch {
+            toast.error("Could not copy password");
+        }
+    };
 
     // Create Employee Dialog State
     const [isCreateEmployeeOpen, setIsCreateEmployeeOpen] = useState(false);
@@ -688,16 +748,7 @@ const Staff = ({
     };
 
     const validateDashboardPermissionSelected = (permissionsPayload) => {
-        const dashboardModules = (availablePermissions || []).filter((am) => {
-            const label = String(am?.moduleName || am?.name || am?.moduleCode || am?.code || "").trim().toUpperCase();
-            return label === "DASHBOARD" || label.includes("DASHBOARD");
-        });
-        if (dashboardModules.length === 0) return true;
-        const dashboardModuleIds = new Set(dashboardModules.map((am) => String(am.moduleId)));
-        const hasDashboardPerm = (permissionsPayload || []).some(
-            (entry) => dashboardModuleIds.has(String(entry.moduleId)) && Array.isArray(entry.actions) && entry.actions.length > 0
-        );
-        if (!hasDashboardPerm) {
+        if (!hasRequiredDashboardPermission(availablePermissions, permissionsPayload)) {
             toast.error("Please select at least one Dashboard permission for this role");
             return false;
         }
@@ -1619,14 +1670,25 @@ const Staff = ({
                                     key: "_id",
                                     className: "text-right",
                                     render: (_, employee) => (
-                                        <button
-                                            type="button"
-                                            className={`font-bold text-sm hover:underline ${theme.primaryIconText.replace('text-', 'text-')}`}
-                                            onClick={() => openEditEmployee(employee)}
-                                            title="Edit employee"
-                                        >
-                                            Edit
-                                        </button>
+                                        <div className="inline-flex items-center justify-end gap-3">
+                                            <button
+                                                type="button"
+                                                className={`font-bold text-xs inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border ${theme.borderLight} hover:border-amber-500 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors cursor-pointer`}
+                                                onClick={() => openResetPasswordModal(employee)}
+                                                title="Reset staff password"
+                                            >
+                                                <KeyRound size={13} />
+                                                <span>Reset Password</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className={`font-bold text-sm hover:underline ${theme.primaryIconText.replace('text-', 'text-')}`}
+                                                onClick={() => openEditEmployee(employee)}
+                                                title="Edit employee"
+                                            >
+                                                Edit
+                                            </button>
+                                        </div>
                                     )
                                 }
                             ]}
@@ -1665,11 +1727,19 @@ const Staff = ({
                                     </div>
 
                                     {/* Action */}
-                                    <div className="pt-1 border-t border-dashed border-white/10">
+                                    <div className="pt-1 border-t border-dashed border-white/10 flex gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => openResetPasswordModal(employee)}
+                                            className={`flex-1 py-2.5 text-[11px] font-black uppercase tracking-widest rounded-xl border ${theme.borderLight} text-amber-600 dark:text-amber-400 flex items-center justify-center gap-1.5 transition-all active:scale-95`}
+                                        >
+                                            <KeyRound size={13} />
+                                            Reset Password
+                                        </button>
                                         <button
                                             type="button"
                                             onClick={() => openEditEmployee(employee)}
-                                            className={`w-full py-2.5 text-[11px] font-black uppercase tracking-widest rounded-xl ${theme.buttonBg} ${theme.buttonText} transition-all active:scale-95`}
+                                            className={`flex-1 py-2.5 text-[11px] font-black uppercase tracking-widest rounded-xl ${theme.buttonBg} ${theme.buttonText} transition-all active:scale-95`}
                                         >
                                             Edit Employee
                                         </button>
@@ -2886,11 +2956,12 @@ const Staff = ({
                                                 const modulePermIds = moduleData.permissions.map(p => String(p.permissionId));
                                                 const selectedModulePerms = editSelectedPermissions[moduleId] || [];
                                                 const isAllSelected = modulePermIds.length > 0 && modulePermIds.every(id => selectedModulePerms.includes(id));
+                                                const isDashboardMissing = String(moduleData.moduleName || '').toUpperCase().includes('DASHBOARD') && selectedModulePerms.length === 0;
 
                                                 return (
                                                     <div key={moduleId} className={theme.surfaceBg}>
                                                         <div
-                                                            className={`p-3 flex items-center justify-between transition-colors ${theme.sectionBg} hover:opacity-80 cursor-pointer select-none`}
+                                                            className={`p-3 flex items-center justify-between transition-colors ${theme.sectionBg} hover:opacity-80 cursor-pointer select-none ${isDashboardMissing ? 'ring-1 ring-inset ring-rose-400/70' : ''}`}
                                                             onClick={() => toggleEditModuleExpand(moduleId)}
                                                         >
                                                             <div className="flex items-center gap-3">
@@ -2898,6 +2969,11 @@ const Staff = ({
                                                                     {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
                                                                 </button>
                                                                 <span className={`font-bold uppercase tracking-tight text-sm ${theme.textHeading}`}>{moduleData.moduleName}</span>
+                                                                {isDashboardMissing && (
+                                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+                                                                        Select at least 1
+                                                                    </span>
+                                                                )}
                                                             </div>
                                                             <div className="flex items-center gap-2">
                                                                 <input
@@ -3588,6 +3664,108 @@ const Staff = ({
                     </div>
                 </div>
             )}
+            {/* Reset Staff Password Modal */}
+            {resetPasswordEmployee && (
+                <div className="fixed inset-0 bg-black/50 z-[70] flex items-center justify-center p-4">
+                    <div className={`${theme.surfaceBg} rounded-2xl w-full max-w-md overflow-hidden shadow-2xl border ${theme.borderLight}`}>
+                        <div className={`p-4 border-b ${theme.borderLight} flex justify-between items-center ${theme.inputBg}`}>
+                            <div className="flex items-center gap-2.5">
+                                <KeyRound size={18} className="text-amber-500" />
+                                <h3 className={`text-lg font-bold ${theme.textHeading}`}>Reset Staff Password</h3>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setResetPasswordEmployee(null)}
+                                className={`${theme.textSecondary} hover:text-red-500`}
+                            >
+                                <X size={20} />
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleResetPasswordSubmit} className="p-5 space-y-4">
+                            <div className={`p-3 rounded-xl border ${theme.borderLight} ${theme.inputBg}`}>
+                                <div className={`text-sm font-black ${theme.textHeading}`}>
+                                    {resetPasswordEmployee.userId?.name || "Staff Member"}
+                                    {resetPasswordEmployee.employeeCode ? ` (${resetPasswordEmployee.employeeCode})` : ""}
+                                </div>
+                                <div className={`text-xs font-semibold ${theme.textMuted} mt-0.5`}>
+                                    {resetPasswordEmployee.userId?.phone || resetPasswordEmployee.userId?.email || "No contact info"}
+                                </div>
+                            </div>
+
+                            {!resetPasswordResult ? (
+                                <div className="space-y-2">
+                                    <label className={`text-[11px] font-black uppercase tracking-wider block ${theme.textSecondary}`}>
+                                        New Password
+                                    </label>
+                                    <div className="flex gap-2">
+                                        <input
+                                            type="text"
+                                            value={resetPasswordInput}
+                                            onChange={(e) => setResetPasswordInput(e.target.value)}
+                                            placeholder="Enter or generate password"
+                                            className={`flex-1 px-3.5 py-2.5 rounded-xl border ${theme.inputBorder} ${theme.inputBg} ${theme.textPrimary} font-mono font-bold text-sm outline-none focus:border-indigo-500`}
+                                            required
+                                            minLength={4}
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => setResetPasswordInput(generateTempPassword())}
+                                            className={`px-3 py-2 rounded-xl border ${theme.borderLight} ${theme.surfaceBg} ${theme.textPrimary} hover:border-indigo-500 flex items-center gap-1.5 text-xs font-bold cursor-pointer`}
+                                            title="Generate random password"
+                                        >
+                                            <RefreshCw size={14} />
+                                            <span>Generate</span>
+                                        </button>
+                                    </div>
+                                    <p className={`text-[11px] ${theme.textMuted}`}>
+                                        Click Reset Password to apply this password, then copy and share it with the staff member.
+                                    </p>
+                                </div>
+                            ) : (
+                                <div className="space-y-2">
+                                    <label className={`text-[11px] font-black uppercase tracking-wider block text-emerald-600 dark:text-emerald-400`}>
+                                        Password Updated — Ready to Share
+                                    </label>
+                                    <div className={`flex items-center justify-between gap-2 p-3 rounded-xl border-2 border-emerald-500/40 bg-emerald-500/5`}>
+                                        <span className={`font-mono font-black text-base tracking-wider select-all ${theme.textHeading}`}>
+                                            {resetPasswordResult}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={handleCopyResetPassword}
+                                            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer"
+                                        >
+                                            {isPasswordCopied ? <Check size={14} /> : <Copy size={14} />}
+                                            <span>{isPasswordCopied ? "Copied!" : "Copy"}</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+
+                            <div className="flex justify-end gap-2 pt-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setResetPasswordEmployee(null)}
+                                    className={`px-4 py-2 rounded-xl font-bold text-sm ${theme.textSecondary}`}
+                                >
+                                    {resetPasswordResult ? "Done" : "Cancel"}
+                                </button>
+                                {!resetPasswordResult && (
+                                    <button
+                                        type="submit"
+                                        disabled={isResettingPassword}
+                                        className={`px-5 py-2 rounded-xl font-bold text-sm ${theme.buttonBg} ${theme.buttonText} ${theme.buttonHoverBg} shadow disabled:opacity-50`}
+                                    >
+                                        {isResettingPassword ? "Resetting..." : "Reset Password"}
+                                    </button>
+                                )}
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
             <SubscriptionNoticeModal
                 isOpen={isSubscriptionNoticeOpen}
                 onClose={() => setIsSubscriptionNoticeOpen(false)}

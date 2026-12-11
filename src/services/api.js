@@ -500,6 +500,15 @@ export const employeeService = {
             console.error("Error fetching potential managers:", error);
             throw error.response ? error.response.data : error;
         }
+    },
+    resetPassword: async (id, password) => {
+        try {
+            const response = await api.post(`/employees/${id}/reset-password`, password ? { password } : {});
+            return response.data;
+        } catch (error) {
+            console.error("Error resetting employee password:", error);
+            throw error.response ? error.response.data : error;
+        }
     }
 };
 
@@ -999,6 +1008,15 @@ export const itemService = {
             throw error.response ? error.response.data : error;
         }
     },
+    getItemDeleteImpact: async (id) => {
+        try {
+            const response = await api.get(`/items/${id}/delete-impact`);
+            return response.data.data || response.data;
+        } catch (error) {
+            console.error("Error fetching item delete impact:", error);
+            throw error.response ? error.response.data : error;
+        }
+    },
     deleteItem: async (id) => {
         try {
             const response = await api.delete(`/items/${id}`);
@@ -1256,6 +1274,24 @@ export const tableMergeService = {
             return response.data;
         } catch (error) {
             console.error("Error unmerging tables:", error);
+            throw error.response ? error.response.data : error;
+        }
+    },
+    splitTable: async (payload) => {
+        try {
+            const response = await api.post('/dining/tables/split', payload);
+            return response.data;
+        } catch (error) {
+            console.error("Error splitting table:", error);
+            throw error.response ? error.response.data : error;
+        }
+    },
+    unsplitTable: async (payload) => {
+        try {
+            const response = await api.post('/dining/tables/unsplit', payload);
+            return response.data;
+        } catch (error) {
+            console.error("Error removing split table:", error);
             throw error.response ? error.response.data : error;
         }
     }

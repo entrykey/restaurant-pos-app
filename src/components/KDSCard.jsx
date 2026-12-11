@@ -209,13 +209,16 @@ const KDSCard = ({
                                     </span>
                                 </div>
                             </div>
-                            {item.notes && (
-                                <div className={`text-[10px] italic mt-1 ml-9 px-2 py-0.5 rounded-md inline-block font-medium ${
-                                    themeName === 'dark' ? 'text-orange-400 bg-orange-900/30' : 'text-orange-500 bg-orange-50'
-                                }`}>
-                                    {item.notes}
-                                </div>
-                            )}
+                            {(() => {
+                                const itemNote = item.notes || item.note || item.description || item.suggestion || item.specialInstructions;
+                                return itemNote ? (
+                                    <div className={`text-[10px] italic mt-1 ml-9 px-2 py-0.5 rounded-md inline-block font-medium ${
+                                        themeName === 'dark' ? 'text-orange-400 bg-orange-900/30' : 'text-orange-500 bg-orange-50'
+                                    }`}>
+                                        {itemNote}
+                                    </div>
+                                ) : null;
+                            })()}
                         </div>
 
                         {/* Per-Product Actions: Mark Ready & Serve */}

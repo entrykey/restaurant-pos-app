@@ -67,12 +67,15 @@ const Inventory = ({
 
     const canViewItems = hasPermissionFor?.("inventory", "inventory", "view");
     const canManageItems = (hasPermissionFor?.("inventory", "inventory", "edit") || hasPermissionFor?.("inventory", "inventory", "create"));
+    const canDeleteItems = hasPermissionFor?.("inventory", "inventory", "delete");
 
     const canViewTradeItems = hasPermissionFor?.("inventory", "tradeitem", "view");
     const canManageTradeItems = (hasPermissionFor?.("inventory", "tradeitem", "edit") || hasPermissionFor?.("inventory", "tradeitem", "create"));
+    const canDeleteTradeItems = hasPermissionFor?.("inventory", "tradeitem", "delete");
 
     const canViewMenu = hasPermissionFor?.("inventory", "menu", "view");
     const canManageMenu = (hasPermissionFor?.("inventory", "menu", "edit") || hasPermissionFor?.("inventory", "menu", "create"));
+    const canDeleteMenu = hasPermissionFor?.("inventory", "menu", "delete");
 
     const location = useLocation();
     const [searchParams, setSearchParams] = useSearchParams();
@@ -180,6 +183,13 @@ const Inventory = ({
     const [historyData, setHistoryData] = useState([]);
     const [loadingHistory, setLoadingHistory] = useState(false);
     const [showLowStockOnly, setShowLowStockOnly] = useState(false);
+
+    // Item Delete Impact & Confirmation State
+    const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+    const [deleteTargetItem, setDeleteTargetItem] = useState(null);
+    const [deleteImpact, setDeleteImpact] = useState(null);
+    const [loadingDeleteImpact, setLoadingDeleteImpact] = useState(false);
+    const [isDeletingItem, setIsDeletingItem] = useState(false);
 
     // Reset page, category, tax, sort, local items, and stock alert filter on tab change
     useEffect(() => {
@@ -501,6 +511,7 @@ const Inventory = ({
 
     const canView = activeTab === "menu" ? canViewMenu : (activeTab === "raw" ? canViewItems : canViewTradeItems);
     const canManage = activeTab === "menu" ? canManageMenu : (activeTab === "raw" ? canManageItems : canManageTradeItems);
+    const canDelete = activeTab === "menu" ? canDeleteMenu : (activeTab === "raw" ? canDeleteItems : canDeleteTradeItems);
 
     const menuHeading = t('INVENTORY', 'menu_heading', 'Manufactured Items');
     const itemsHeading = t('INVENTORY', 'items_heading', 'Stock Items');
@@ -511,6 +522,50 @@ const Inventory = ({
     const handleOpenAddModal = () => {
         setEditingProductId(null);
         setIsProductModalOpen(true);
+    };
+
+    const closeDeleteModal = () => {
+        if (isDeletingItem) return;
+        setDeleteModalOpen(false);
+        setDeleteTargetItem(null);
+        setDeleteImpact(null);
+    };
+
+    const handleRequestDeleteItem = async (item) => {
+        const itemId = item?._id || item?.id || item?.itemId;
+        if (!itemId) return;
+        setDeleteTargetItem(item);
+        setDeleteImpact(null);
+        setDeleteModalOpen(true);
+        setLoadingDeleteImpact(true);
+        try {
+            const impact = await itemService.getItemDeleteImpact(itemId);
+            setDeleteImpact(impact);
+        } catch (error) {
+            console.error("Failed to fetch item delete impact:", error);
+            toast.error(error?.message || "Failed to load related records for this item");
+        } finally {
+            setLoadingDeleteImpact(false);
+        }
+    };
+
+    const handleConfirmDeleteItem = async () => {
+        const itemId = deleteTargetItem?._id || deleteTargetItem?.id || deleteTargetItem?.itemId;
+        if (!itemId || isDeletingItem) return;
+        setIsDeletingItem(true);
+        try {
+            await itemService.deleteItem(itemId);
+            toast.success(`${deleteTargetItem?.name || "Item"} and related records deleted`);
+            setDeleteModalOpen(false);
+            setDeleteTargetItem(null);
+            setDeleteImpact(null);
+            setRefreshTrigger(prev => prev + 1);
+        } catch (error) {
+            console.error("Failed to delete item:", error);
+            toast.error(error?.message || "Failed to delete item");
+        } finally {
+            setIsDeletingItem(false);
+        }
     };
 
     const toggleItemStatus = async (item) => {
@@ -1435,10 +1490,19 @@ const Inventory = ({
                             )}
                         </button>
                     )}
+                    {canDelete && (
+                        <button
+                            onClick={(e) => { e.stopPropagation(); handleRequestDeleteItem(item); }}
+                            className={`p-3 ${theme.inputBg} text-red-500 hover:bg-red-500 hover:text-white rounded-2xl transition-all shadow-sm active:scale-95`}
+                            title="Delete Item"
+                        >
+                            <Trash2 size={18} />
+                        </button>
+                    )}
                 </div>
             )
         }
-    ], [baseColumns, canManage, activeTab, loadingItemId, theme, formatCurrency]);
+    ], [baseColumns, canManage, canDelete, activeTab, loadingItemId, theme, formatCurrency]);
 
     // -- Mobile card renderer --------------------------------------------------
     const mobileCardRender = (item) => {
@@ -1718,6 +1782,17 @@ const Inventory = ({
                                 : <Edit3 size={15} />
                             }
                             <span className="text-[9px] font-black leading-none">Edit</span>
+                        </button>
+                    )}
+
+                    {/* Delete */}
+                    {canDelete && (
+                        <button
+                            onClick={(e) => { e.stopPropagation(); handleRequestDeleteItem(item); }}
+                            className={`flex flex-col items-center gap-0.5 px-2 py-1.5 ${theme.inputBg} text-red-500 rounded-xl transition-all shadow-sm active:scale-95`}
+                        >
+                            <Trash2 size={15} />
+                            <span className="text-[9px] font-black leading-none">Delete</span>
                         </button>
                     )}
                 </div>
@@ -2298,6 +2373,193 @@ const Inventory = ({
                     setRefreshTrigger(prev => prev + 1);
                 }}
             />
+
+            {/* Delete Item Confirmation Modal with Related Sales/Purchases/Records */}
+            {deleteModalOpen && (
+                <div className="fixed inset-0 z-[130] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm sm:p-4 animate-in fade-in duration-200">
+                    <div className={`${theme.surfaceBg} w-full h-full sm:h-auto sm:max-w-3xl sm:max-h-[88vh] sm:rounded-[32px] shadow-2xl relative overflow-hidden flex flex-col border ${theme.borderLight} animate-in slide-in-from-bottom sm:zoom-in-95 duration-200`}>
+                        <div className={`p-5 sm:p-6 border-b ${theme.borderLight} flex items-start justify-between gap-4`}>
+                            <div className="flex items-start gap-3">
+                                <div className="w-11 h-11 rounded-2xl bg-red-500/10 text-red-500 flex items-center justify-center shrink-0">
+                                    <AlertTriangle size={22} />
+                                </div>
+                                <div>
+                                    <h3 className={`text-lg sm:text-xl font-black ${theme.textHeading}`}>
+                                        Delete {deleteTargetItem?.name || "Item"}?
+                                    </h3>
+                                    <p className={`text-xs sm:text-sm font-bold ${theme.textSecondary} mt-0.5`}>
+                                        {deleteTargetItem?.itemCode ? `${deleteTargetItem.itemCode} • ` : ""}
+                                        {deleteTargetItem?.itemType || (activeTab === "menu" ? "MANUFACTURED" : activeTab === "raw" ? "STOCK" : "TRADE")}
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                onClick={closeDeleteModal}
+                                disabled={isDeletingItem}
+                                className={`p-2 rounded-full hover:bg-red-500/10 hover:text-red-500 ${theme.textMuted} transition-all disabled:opacity-50`}
+                            >
+                                <X size={20} />
+                            </button>
+                        </div>
+
+                        <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4">
+                            {loadingDeleteImpact ? (
+                                <div className="flex flex-col items-center justify-center py-12">
+                                    <ThemeLoader size="md" />
+                                    <p className={`mt-3 text-sm font-bold ${theme.textMuted}`}>
+                                        Checking related sales, purchases, and stock records...
+                                    </p>
+                                </div>
+                            ) : (
+                                <>
+                                    <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 text-xs sm:text-sm font-bold">
+                                        {deleteImpact?.hasDependencies
+                                            ? "This item is linked to existing records. Confirming delete will also permanently delete all related sales, purchases, returns, KOTs, and stock records listed below."
+                                            : "No linked sales, purchases, or transactions were found. Confirming will delete this item."}
+                                    </div>
+
+                                    {deleteImpact?.summary && (
+                                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                                            {[
+                                                { label: "Sales / Orders", count: deleteImpact.summary.salesCount },
+                                                { label: "Sales Returns", count: deleteImpact.summary.salesReturnsCount },
+                                                { label: "Purchases", count: deleteImpact.summary.purchasesCount },
+                                                { label: "Purchase Returns", count: deleteImpact.summary.purchaseReturnsCount },
+                                                { label: "KOTs", count: deleteImpact.summary.kotsCount },
+                                                { label: "Stock Movements", count: deleteImpact.summary.stockMovementsCount },
+                                                { label: "Branch Stock", count: deleteImpact.summary.inventoryRecordsCount },
+                                                { label: "Production / Recipes", count: (deleteImpact.summary.productionRunsCount || 0) + (deleteImpact.summary.recipesCount || 0) },
+                                                { label: "Used In Menu Items", count: deleteImpact.summary.usedInManufacturedItemsCount },
+                                                { label: "Sale Markings", count: deleteImpact.summary.saleMarkingsCount },
+                                                { label: "Barcodes / Batches / Serials", count: (deleteImpact.summary.barcodesCount || 0) + (deleteImpact.summary.batchesCount || 0) + (deleteImpact.summary.serialsCount || 0) },
+                                                { label: "Offers", count: deleteImpact.summary.offersCount },
+                                            ].filter(s => s.count > 0).map((stat) => (
+                                                <div key={stat.label} className={`p-3 rounded-xl border ${theme.borderLight} ${theme.sectionBg} flex items-center justify-between`}>
+                                                    <span className={`text-xs font-bold ${theme.textSecondary}`}>{stat.label}</span>
+                                                    <span className="text-sm font-black text-red-500">{stat.count}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    {deleteImpact?.sales?.length > 0 && (
+                                        <div className={`rounded-2xl border ${theme.borderLight} overflow-hidden`}>
+                                            <div className={`px-4 py-2.5 ${theme.tableHeaderBg} text-xs font-black uppercase tracking-wider ${theme.tableHeaderText}`}>
+                                                Sales That Will Also Be Deleted ({deleteImpact.sales.length})
+                                            </div>
+                                            <div className={`max-h-44 overflow-y-auto divide-y ${theme.tableBorder}`}>
+                                                {deleteImpact.sales.map((s) => (
+                                                    <div key={s._id} className="px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
+                                                        <div>
+                                                            <span className={`font-black ${theme.textHeading}`}>
+                                                                {s.invoiceNumber || `#${s.orderNumber}`}
+                                                            </span>
+                                                            <span className={`ml-2 font-semibold ${theme.textMuted}`}>
+                                                                {s.customerName} • {s.orderType || "SALE"}
+                                                            </span>
+                                                        </div>
+                                                        <div className="text-right">
+                                                            <div className={`font-black ${theme.textPrimary}`}>{formatCurrency(s.grandTotal || 0)}</div>
+                                                            <div className={`text-[10px] ${theme.textMuted}`}>
+                                                                {s.createdAt ? new Date(s.createdAt).toLocaleDateString() : ""}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {deleteImpact?.purchases?.length > 0 && (
+                                        <div className={`rounded-2xl border ${theme.borderLight} overflow-hidden`}>
+                                            <div className={`px-4 py-2.5 ${theme.tableHeaderBg} text-xs font-black uppercase tracking-wider ${theme.tableHeaderText}`}>
+                                                Purchases That Will Also Be Deleted ({deleteImpact.purchases.length})
+                                            </div>
+                                            <div className={`max-h-44 overflow-y-auto divide-y ${theme.tableBorder}`}>
+                                                {deleteImpact.purchases.map((p) => (
+                                                    <div key={p._id} className="px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
+                                                        <div>
+                                                            <span className={`font-black ${theme.textHeading}`}>
+                                                                {p.invoiceNumber || p.purchaseNumber}
+                                                            </span>
+                                                            <span className={`ml-2 font-semibold ${theme.textMuted}`}>
+                                                                {p.supplierName}
+                                                            </span>
+                                                        </div>
+                                                        <div className="text-right">
+                                                            <div className={`font-black ${theme.textPrimary}`}>{formatCurrency(p.grandTotal || 0)}</div>
+                                                            <div className={`text-[10px] ${theme.textMuted}`}>
+                                                                {p.purchaseDate ? new Date(p.purchaseDate).toLocaleDateString() : ""}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {(deleteImpact?.salesReturns?.length > 0 || deleteImpact?.purchaseReturns?.length > 0) && (
+                                        <div className={`rounded-2xl border ${theme.borderLight} overflow-hidden`}>
+                                            <div className={`px-4 py-2.5 ${theme.tableHeaderBg} text-xs font-black uppercase tracking-wider ${theme.tableHeaderText}`}>
+                                                Returns That Will Also Be Deleted ({(deleteImpact.salesReturns?.length || 0) + (deleteImpact.purchaseReturns?.length || 0)})
+                                            </div>
+                                            <div className={`max-h-36 overflow-y-auto divide-y ${theme.tableBorder}`}>
+                                                {(deleteImpact.salesReturns || []).map((r) => (
+                                                    <div key={r._id} className="px-4 py-2 flex items-center justify-between text-xs">
+                                                        <span className={`font-bold ${theme.textPrimary}`}>Sales Return #{r.returnNumber || r._id}</span>
+                                                        <span className={`font-black ${theme.textHeading}`}>{formatCurrency(r.totalReturnAmount || 0)}</span>
+                                                    </div>
+                                                ))}
+                                                {(deleteImpact.purchaseReturns || []).map((r) => (
+                                                    <div key={r._id} className="px-4 py-2 flex items-center justify-between text-xs">
+                                                        <span className={`font-bold ${theme.textPrimary}`}>Purchase Return #{r.returnNumber || r._id}</span>
+                                                        <span className={`font-black ${theme.textHeading}`}>{formatCurrency(r.totalReturnAmount || 0)}</span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {deleteImpact?.usedInManufacturedItems?.length > 0 && (
+                                        <div className={`rounded-2xl border ${theme.borderLight} overflow-hidden`}>
+                                            <div className={`px-4 py-2.5 ${theme.tableHeaderBg} text-xs font-black uppercase tracking-wider ${theme.tableHeaderText}`}>
+                                                Manufactured Items Using This Item (Raw Material Link Will Be Removed)
+                                            </div>
+                                            <div className="p-3 flex flex-wrap gap-2">
+                                                {deleteImpact.usedInManufacturedItems.map((m) => (
+                                                    <span key={m._id} className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${theme.borderLight} ${theme.sectionBg} ${theme.textPrimary}`}>
+                                                        {m.name} {m.itemCode ? `(${m.itemCode})` : ""}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+                                </>
+                            )}
+                        </div>
+
+                        <div className={`p-4 sm:p-6 border-t ${theme.borderLight} flex items-center justify-end gap-3`}>
+                            <button
+                                type="button"
+                                onClick={closeDeleteModal}
+                                disabled={isDeletingItem}
+                                className={`px-5 py-2.5 rounded-xl font-bold text-sm border ${theme.borderLight} ${theme.textSecondary} hover:opacity-80 disabled:opacity-50`}
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleConfirmDeleteItem}
+                                disabled={loadingDeleteImpact || isDeletingItem}
+                                className="px-5 py-2.5 rounded-xl font-black text-sm bg-red-600 hover:bg-red-700 text-white shadow-lg flex items-center gap-2 disabled:opacity-50"
+                            >
+                                <Trash2 size={16} />
+                                {isDeletingItem ? "Deleting..." : "Delete Item & Related Records"}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

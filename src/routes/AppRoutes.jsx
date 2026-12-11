@@ -48,6 +48,7 @@ import OperatingExpenses from "../pages/Dashboard/OperatingExpenses";
 import SalesList from "../pages/Dashboard/SalesList";
 import SaleMarking from "../pages/Sales/SaleMarking";
 import SalePage from "../pages/Sales/SalePage";
+import SaleEditPage from "../pages/Sales/SaleEditPage";
 import ReturnPage from "../pages/Sales/ReturnPage";
 import SalesReturnsPage from "../pages/Sales/SalesReturnsPage";
 import PurchaseReturnsPage from "../pages/Purchases/PurchaseReturnsPage";
@@ -555,6 +556,14 @@ const AppRoutes = (props) => {
           element={
             <ProtectedRoute routeKey="SALES_HISTORY">
               <SalePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={`${prefix}/sales/edit/:id`}
+          element={
+            <ProtectedRoute routeKey="SALES_HISTORY">
+              <SaleEditPage />
             </ProtectedRoute>
           }
         />

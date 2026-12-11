@@ -58,7 +58,24 @@ const DiningCategoryDialog = ({ isOpen, onClose, onSuccess, category, shopId, br
     };
 
     const handleAddTable = () => {
-        const nextNum = tables.length + 1;
+        const allTables = [...existingTables, ...tables];
+        const usedNames = new Set(
+            allTables
+                .map(t => String(t?.tableNumber || '').trim().toUpperCase())
+                .filter(Boolean)
+        );
+        let maxNum = 0;
+        allTables.forEach(t => {
+            const match = String(t?.tableNumber || '').trim().match(/^T(\d+)$/i);
+            if (match) {
+                const n = parseInt(match[1], 10);
+                if (n > maxNum) maxNum = n;
+            }
+        });
+        let nextNum = Math.max(allTables.length + 1, maxNum + 1);
+        while (usedNames.has(`T${nextNum}`)) {
+            nextNum++;
+        }
         setTables(prev => [...prev, { tableNumber: `T${nextNum}`, capacity: 4 }]);
     };
 

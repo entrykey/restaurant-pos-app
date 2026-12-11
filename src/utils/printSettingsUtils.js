@@ -68,10 +68,24 @@ export const getHardwarePrinterSettingsCached = (branchId) => {
 };
 
 export const buildBillExtraInfo = (branch, organization) => ({
-    gstNumber: branch?.taxProfile?.registrationNumber || branch?.taxConfig?.gstin || '',
+    gstNumber:
+        branch?.taxProfile?.registrationNumber ||
+        branch?.taxConfig?.gstin ||
+        branch?.gstNumber ||
+        branch?.gstin ||
+        organization?.gstNumber ||
+        organization?.gstin ||
+        organization?.taxProfile?.registrationNumber ||
+        '',
     taxSystem: branch?.taxProfile?.taxSystem || branch?.taxConfig?.taxSystem || organization?.defaultTaxSystem || 'GST',
-    fssai: branch?.fssai || '',
-    upiId: branch?.upiId || organization?.defaultUpiId || '',
+    fssai:
+        branch?.fssai ||
+        branch?.fssaiNumber ||
+        branch?.taxProfile?.fssai ||
+        organization?.fssai ||
+        organization?.fssaiNumber ||
+        '',
+    upiId: branch?.upiId || organization?.defaultUpiId || organization?.upiId || '',
     payeeName: organization?.businessName || organization?.name || branch?.name || 'Shop',
 });
 
@@ -112,7 +126,16 @@ export const buildPrintHeader = ({ organization, branch, orderFromBackend, setti
         logoUrl: toAbsoluteLogoUrl(backendShop?.logoUrl || organization?.logoUrl || null),
         shopName: backendShop?.name || organization?.businessName || settings?.shopName || 'Shop',
         branchName: backendBranch?.name || activeBranch?.name || 'Branch',
-        contact: backendShop?.ownerContact || organization?.ownerContact || settings?.shopPhone || settings?.phone || currentUser?.phone || '',
+        contact:
+            activeBranch?.phone ||
+            activeBranch?.contact ||
+            activeBranch?.mobile ||
+            backendShop?.ownerContact ||
+            organization?.ownerContact ||
+            settings?.shopPhone ||
+            settings?.phone ||
+            currentUser?.phone ||
+            '',
         addressLines,
     };
 };
