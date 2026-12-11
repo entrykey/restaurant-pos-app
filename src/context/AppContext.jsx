@@ -163,6 +163,19 @@ export const AppProvider = ({ children }) => {
         // localStorage.setItem("pos_enabledModules", JSON.stringify(enabledModules));
     }, [businessType, businessSubtype, enabledModules, activeBranchId]);
 
+    useEffect(() => {
+        const typeLabel =
+            businessTypeData?.displayString ||
+            businessTypeData?.name ||
+            (businessType && !/^[a-f0-9]{24}$/i.test(String(businessType)) ? String(businessType) : "");
+        const subLabel =
+            organization?.subType?.displayString ||
+            organization?.subTypeName ||
+            (businessSubtype && !/^[a-f0-9]{24}$/i.test(String(businessSubtype)) ? String(businessSubtype) : "");
+        if (typeLabel) localStorage.setItem("pos_businessTypeName", typeLabel);
+        if (subLabel) localStorage.setItem("pos_businessSubtypeName", subLabel);
+    }, [businessTypeData, businessType, businessSubtype, organization]);
+
     const isMongoObjectId = (value) =>
         typeof value === "string" && /^[a-f0-9]{24}$/i.test(value);
 

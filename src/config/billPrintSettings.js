@@ -110,13 +110,23 @@ export const PURCHASE_FIELD_LABELS = {
     includeInvoiceNumber: 'Invoice Number',
 };
 
+const mergeElementsOrder = (savedOrder, defaultOrder) => {
+    if (!Array.isArray(savedOrder) || savedOrder.length === 0) return [...defaultOrder];
+    const missing = defaultOrder.filter((k) => !savedOrder.includes(k));
+    return [...savedOrder, ...missing];
+};
+
 export const mergeBillPrintSettings = (saved) => {
     if (!saved) return { ...DEFAULT_BILL_PRINT_SETTINGS };
+    const thermalMerged = { ...DEFAULT_THERMAL_BILL_SETTINGS, ...(saved.thermal || {}) };
+    const a4Merged = { ...DEFAULT_A4_BILL_SETTINGS, ...(saved.a4 || {}) };
+    thermalMerged.elementsOrder = mergeElementsOrder(saved.thermal?.elementsOrder, DEFAULT_THERMAL_BILL_SETTINGS.elementsOrder);
+    a4Merged.elementsOrder = mergeElementsOrder(saved.a4?.elementsOrder, DEFAULT_A4_BILL_SETTINGS.elementsOrder);
     return {
         defaultFormat: saved.defaultFormat ?? DEFAULT_BILL_PRINT_SETTINGS.defaultFormat,
         printOnCompleteSale: saved.printOnCompleteSale ?? DEFAULT_BILL_PRINT_SETTINGS.printOnCompleteSale,
-        thermal: { ...DEFAULT_THERMAL_BILL_SETTINGS, ...(saved.thermal || {}) },
-        a4: { ...DEFAULT_A4_BILL_SETTINGS, ...(saved.a4 || {}) },
+        thermal: thermalMerged,
+        a4: a4Merged,
     };
 };
 

@@ -39,7 +39,6 @@ import {
 import { toast } from 'react-hot-toast';
 import { formatCurrency, formatDate } from '../../utils/format';
 import OrderReturnSheet from '../../components/modals/OrderReturnSheet';
-import OrderEditSheet from '../../components/modals/OrderEditSheet';
 import PayInSheet from '../../components/modals/PayInSheet';
 import CommonTable from '../../components/CommonTable';
 import CommonDialog from '../../components/modals/CommonDialog';
@@ -48,6 +47,9 @@ import { printBill, printBillA4 } from '../../utils/print';
 import PrintFormatModal from '../../components/modals/PrintFormatModal';
 import { loadBillPrintSettings, buildPrintHeader, buildBillExtraInfo } from '../../utils/printSettingsUtils';
 import { getOrderPaymentDetails } from '../../utils/paymentUtils';
+import { usePermission } from '../../auth/usePermission';
+import { MODULES } from '../../constants/modules';
+import { ACTIONS } from '../../constants/actions';
 
 const PAY_PILL = {
     PAID: "bg-emerald-600 text-white font-extrabold px-2.5 py-0.5 rounded-lg text-[9px] shadow-sm dark:bg-emerald-600 dark:text-white",
@@ -397,6 +399,7 @@ const SalesList = ({ initialTab, hideTabs = false } = {}) => {
     const location = useLocation();
     const [searchParams, setSearchParams] = useSearchParams();
     const { user } = useAuth();
+    const { can } = usePermission();
     const { theme } = useTheme();
     const { formatCurrency: appFormatCurrency } = useApp();
     const fmt = appFormatCurrency || formatCurrency;
@@ -475,8 +478,6 @@ const SalesList = ({ initialTab, hideTabs = false } = {}) => {
     const [isReturnSheetOpen, setIsReturnSheetOpen] = useState(false);
     const [selectedReturn, setSelectedReturn] = useState(null);
     const [isReturnDetailOpen, setIsReturnDetailOpen] = useState(false);
-    const [isEditSheetOpen, setIsEditSheetOpen] = useState(false);
-    const [selectedOrderForEdit, setSelectedOrderForEdit] = useState(null);
     const [viewOrderTarget, setViewOrderTarget] = useState(null);
     const [isViewModalOpen, setIsViewModalOpen] = useState(false);
     const [shareTargetOrder, setShareTargetOrder] = useState(null);
@@ -584,7 +585,7 @@ const SalesList = ({ initialTab, hideTabs = false } = {}) => {
                 items,
                 totals,
                 offers: orderFromBackend?.appliedOffers || [],
-                staffName: user?.username || user?.name || 'Staff',
+                staffName: orderFromBackend?.createdBy?.name || user?.name || user?.username || '',
                 formatCurrency: fmt,
                 billSettings,
                 extraInfo,
@@ -873,8 +874,11 @@ const SalesList = ({ initialTab, hideTabs = false } = {}) => {
     };
 
     const handleEditSale = (order) => {
-        setSelectedOrderForEdit(order);
-        setIsEditSheetOpen(true);
+        const orderId = order?._id || order?.id;
+        if (!orderId) return;
+        const prefixMatch = location.pathname.match(/^(.*)\/sales-history$/);
+        const prefix = prefixMatch?.[1] || '';
+        navigate(`${prefix}/sales/edit/${orderId}`, { state: { order } });
     };
 
     const summary = summaryData;
@@ -1168,9 +1172,19 @@ const SalesList = ({ initialTab, hideTabs = false } = {}) => {
             </div>
 
             {/* Summary Widgets — only shown for sales tab */}
-            {activeTab === 'history' && !loading && (
+            {activeTab === 'history' && !loading && (() => {
+                const canTotalSales = can(MODULES.SALES_HISTORY, ACTIONS.MANAGE_SALES_TOTALSALES);
+                const canTotalPaid = can(MODULES.SALES_HISTORY, ACTIONS.MANAGE_SALES_TOTALPAID);
+                const canTotalDue = can(MODULES.SALES_HISTORY, ACTIONS.MANAGE_SALES_TOTALDUE);
+                const canEstProfit = can(MODULES.SALES_HISTORY, ACTIONS.MANAGE_SALES_ESTPROFIT);
+                const canAvgOrder = can(MODULES.SALES_HISTORY, ACTIONS.MANAGE_SALES_AVGORDER);
+                if (!canTotalSales && !canTotalPaid && !canTotalDue && !canEstProfit && !canAvgOrder) {
+                    return null;
+                }
+                return (
                 <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 md:gap-4">
                     {/* Total Sale */}
+                    {canTotalSales && (
                     <div className={`rounded-2xl p-3.5 sm:p-4 border ${theme.borderLight} ${theme.surfaceBg} flex items-center gap-3 sm:gap-3.5 shadow-xs min-w-0`}>
                         <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-indigo-500/10 flex items-center justify-center shrink-0">
                             <Receipt size={20} className="text-indigo-500" />
@@ -1187,8 +1201,10 @@ const SalesList = ({ initialTab, hideTabs = false } = {}) => {
                             </p>
                         </div>
                     </div>
+                    )}
 
                     {/* Total Amount Paid */}
+                    {canTotalPaid && (
                     <div className={`rounded-2xl p-3.5 sm:p-4 border ${theme.borderLight} ${theme.surfaceBg} flex items-center gap-3 sm:gap-3.5 shadow-xs min-w-0`}>
                         <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-emerald-500/10 flex items-center justify-center shrink-0">
                             <CheckCircle2 size={20} className="text-emerald-500" />
@@ -1207,8 +1223,10 @@ const SalesList = ({ initialTab, hideTabs = false } = {}) => {
                             </p>
                         </div>
                     </div>
+                    )}
 
                     {/* Total Due to be Paid */}
+                    {canTotalDue && (
                     <div className={`rounded-2xl p-3.5 sm:p-4 border ${theme.borderLight} ${theme.surfaceBg} flex items-center gap-3 sm:gap-3.5 shadow-xs min-w-0`}>
                         <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-red-500/10 flex items-center justify-center shrink-0">
                             <Clock size={20} className="text-red-500" />
@@ -1225,8 +1243,10 @@ const SalesList = ({ initialTab, hideTabs = false } = {}) => {
                             </p>
                         </div>
                     </div>
+                    )}
 
                     {/* Total Profit */}
+                    {canEstProfit && (
                     <div className={`rounded-2xl p-3.5 sm:p-4 border ${theme.borderLight} ${theme.surfaceBg} flex items-center gap-3 sm:gap-3.5 shadow-xs min-w-0`}>
                         <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center shrink-0 ${summary.hasPurchaseData ? (summary.totalProfit >= 0 ? 'bg-emerald-500/10' : 'bg-red-500/10') : 'bg-amber-500/10'}`}>
                             {summary.hasPurchaseData
@@ -1261,8 +1281,10 @@ const SalesList = ({ initialTab, hideTabs = false } = {}) => {
                             )}
                         </div>
                     </div>
+                    )}
 
                     {/* Avg Order Value */}
+                    {canAvgOrder && (
                     <div className={`rounded-2xl p-3.5 sm:p-4 border ${theme.borderLight} ${theme.surfaceBg} flex items-center gap-3 sm:gap-3.5 shadow-xs min-w-0`}>
                         <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-amber-500/10 flex items-center justify-center shrink-0">
                             <ShoppingBag size={20} className="text-amber-500" />
@@ -1279,8 +1301,10 @@ const SalesList = ({ initialTab, hideTabs = false } = {}) => {
                             </p>
                         </div>
                     </div>
+                    )}
                 </div>
-            )}
+                );
+            })()}
 
             {/* Tabs */}
             {!hideTabs && (
@@ -1929,13 +1953,6 @@ const SalesList = ({ initialTab, hideTabs = false } = {}) => {
                 theme={theme}
                 formatCurrency={formatCurrency}
                 formatDate={formatDate}
-            />
-
-            <OrderEditSheet
-                isOpen={isEditSheetOpen}
-                onClose={() => setIsEditSheetOpen(false)}
-                order={selectedOrderForEdit}
-                onSuccess={fetchSales}
             />
 
             {isPayInOpen && payTargetOrder && (

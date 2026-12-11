@@ -184,7 +184,7 @@ const Sidebar = ({
 
     const goDashboard = () => {
         const prefix = getShopPrefix();
-        const hasDashboard = canModule('dashboard') || can('dashboard', 'view');
+        const hasDashboard = canModule('DASHBOARD');
         const targetPath = hasDashboard ? '/dashboard' : getFirstAllowedPath(can, canModule);
         navigate(`${prefix}${targetPath}`);
         closeMobile();
@@ -235,7 +235,7 @@ const Sidebar = ({
         }
 
         // --- NEW: Sales Grouping Logic ---
-        const salesKeys = ['SALE_MARKING', 'SALES_HISTORY', 'PAY_IN'];
+        const salesKeys = ['SALE_MARKING', 'SALES_HISTORY', 'SALES_RETURN', 'PAY_IN'];
         const activeSalesArr = result.filter(k => salesKeys.includes(k));
 
         if (result.length > 5 && activeSalesArr.length > 1) {
@@ -255,7 +255,7 @@ const Sidebar = ({
         }
 
         // --- NEW: Purchases Grouping Logic ---
-        const purchasesKeys = ['PURCHASES', 'PAY_OUT'];
+        const purchasesKeys = ['PURCHASES', 'PURCHASE_RETURN', 'PAY_OUT'];
         const activePurchasesArr = result.filter(k => purchasesKeys.includes(k));
 
         if (activePurchasesArr.length > 1) {

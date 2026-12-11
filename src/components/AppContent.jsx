@@ -1018,7 +1018,16 @@ const AppContent = () => {
             logoUrl: toAbsoluteLogoUrl(backendShop?.logoUrl || organization?.logoUrl || null),
             shopName: backendShop?.name || organization?.businessName || settings?.shopName || "Shop",
             branchName: backendBranch?.name || activeBranch?.name || "Branch",
-            contact: backendShop?.ownerContact || organization?.ownerContact || settings?.shopPhone || settings?.phone || currentUser?.phone || "",
+            contact:
+                activeBranch?.phone ||
+                activeBranch?.contact ||
+                activeBranch?.mobile ||
+                backendShop?.ownerContact ||
+                organization?.ownerContact ||
+                settings?.shopPhone ||
+                settings?.phone ||
+                currentUser?.phone ||
+                "",
             addressLines,
         };
     };

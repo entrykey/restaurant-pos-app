@@ -15,6 +15,9 @@ if (typeof window !== 'undefined') {
     if (e.ctrlKey) {
       e.preventDefault();
     }
+    if (document.activeElement && document.activeElement.tagName === 'INPUT' && document.activeElement.type === 'number') {
+      document.activeElement.blur();
+    }
   }, { passive: false });
 
   // Auto-scroll focused inputs into view above virtual keyboard on tablets & phone screens only

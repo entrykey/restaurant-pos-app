@@ -7,6 +7,7 @@ import CommonDialog from '../../components/modals/CommonDialog';
 import Modal from '../../components/ui/Modal';
 import toast from 'react-hot-toast';
 import { getErrorMessage } from '../../utils/errorUtils';
+import { hasRequiredDashboardPermission } from '../../utils/roleValidation';
 
 const emptyForm = () => ({
     name: '',
@@ -166,6 +167,11 @@ const DefaultRolesTab = () => {
             toast.error('Name and code are required');
             return;
         }
+        const permissionsPayload = buildPermissionsPayload();
+        if (!hasRequiredDashboardPermission(capabilityModules, permissionsPayload)) {
+            toast.error('Please select at least one Dashboard permission for this default role');
+            return;
+        }
         setIsSaving(true);
         try {
             const payload = {
@@ -177,7 +183,7 @@ const DefaultRolesTab = () => {
                 scope: form.scope,
                 assignToOwner: form.assignToOwner,
                 sortOrder: Number(form.sortOrder) || 0,
-                permissions: buildPermissionsPayload(),
+                permissions: permissionsPayload,
             };
 
             if (editingRole?._id) {

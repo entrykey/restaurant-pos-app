@@ -12,11 +12,13 @@ export function escapeHtml(input) {
     .replaceAll("'", "&#039;");
 }
 
-function getPrintDocumentHtml({ title = "", html }) {
+function getPrintDocumentHtml({ title = "", html, paperWidthMm = 80, baseFontSize = 12 }) {
   const trimmed = String(html || "").trimStart().toLowerCase();
   if (trimmed.startsWith("<!doctype") || trimmed.startsWith("<html")) {
     return html;
   }
+  const safeWidth = Math.max(40, Number(paperWidthMm) || 80);
+  const safeFont = Math.max(8, Number(baseFontSize) || 12);
   return `<!doctype html>
 <html>
   <head>
@@ -25,34 +27,35 @@ function getPrintDocumentHtml({ title = "", html }) {
     <title>${escapeHtml(title)}</title>
     <style>
       @media print {
-        @page { size: 80mm auto; margin: 0; }
+        @page { size: ${safeWidth}mm auto; margin: 0; }
         body { margin: 0; padding: 0; }
       }
       html, body { padding: 0; margin: 0; }
       body { 
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; 
         font-weight: 600;
+        font-size: ${safeFont}px;
         color: #000;
       }
-      .paper { width: 80mm; padding: 0 8px 12px; box-sizing: border-box; }
+      .paper { width: ${safeWidth}mm; font-size: ${safeFont}px; padding: 0 8px 12px; box-sizing: border-box; }
       .center { text-align: center; }
       .muted { color: #333; }
       .bold { font-weight: 900; }
-      .tiny { font-size: 12px; line-height: 1.2; }
-      .sm { font-size: 16px; line-height: 1.25; }
-      .md { font-size: 19px; line-height: 1.3; }
-      .lg { font-size: 22px; line-height: 1.2; }
+      .tiny { font-size: 0.8em; line-height: 1.25; }
+      .sm { font-size: 1em; line-height: 1.25; }
+      .md { font-size: 1.2em; line-height: 1.3; }
+      .lg { font-size: 1.4em; line-height: 1.2; }
       .row { display: flex; justify-content: space-between; gap: 8px; }
       .hr { border-top: 1px dashed #000; margin: 8px 0; }
       table { width: 100%; border-collapse: collapse; }
       th, td { padding: 5px 0; vertical-align: top; }
-      th { font-size: 13px; border-bottom: 2px dashed #000; text-align: left; font-weight: 900; }
-      td { font-size: 15px; font-weight: 700; }
+      th { font-size: 0.9em; border-bottom: 2px dashed #000; text-align: left; font-weight: 900; }
+      td { font-size: 1em; font-weight: 700; }
       .right { text-align: right; }
       .wrap { word-break: break-word; }
       img.logo { 
         max-height: 120px; 
-        max-width: 80mm; 
+        max-width: ${safeWidth}mm; 
         object-fit: contain; 
         display: block; 
         margin: -8px auto 6px; 
@@ -71,7 +74,7 @@ function removeExistingPrintFrame() {
   if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
 }
 
-function printViaIframe({ title = "", html }) {
+function printViaIframe({ title = "", html, paperWidthMm = 80, baseFontSize = 12 }) {
   removeExistingPrintFrame();
 
   const iframe = document.createElement("iframe");
@@ -94,7 +97,7 @@ function printViaIframe({ title = "", html }) {
   }
 
   doc.open();
-  doc.write(getPrintDocumentHtml({ title, html }));
+  doc.write(getPrintDocumentHtml({ title, html, paperWidthMm, baseFontSize }));
   doc.close();
 
   let cleaned = false;
@@ -140,13 +143,13 @@ function printViaIframe({ title = "", html }) {
   return true;
 }
 
-function openPrintWindow({ title = "", html }) {
+function openPrintWindow({ title = "", html, paperWidthMm = 80, baseFontSize = 12 }) {
   const w = window.open("", "_blank", "noopener,noreferrer,width=420,height=720");
   if (!w) return false;
 
   try {
     w.document.open();
-    w.document.write(getPrintDocumentHtml({ title, html }));
+    w.document.write(getPrintDocumentHtml({ title, html, paperWidthMm, baseFontSize }));
     w.document.close();
   } catch (e) {
     console.warn('Print window write failed:', e);
@@ -224,7 +227,7 @@ export function isMobileDevice() {
   return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || '');
 }
 
-export function printHtml({ title = "", html, printerType = 'bill', branchId = null, forceBrowser = false, meta = null, items = [], header = null, totals = null, paymentMethod = null, footerText = null }) {
+export function printHtml({ title = "", html, printerType = 'bill', branchId = null, forceBrowser = false, meta = null, items = [], header = null, totals = null, paymentMethod = null, footerText = null, paperWidthMm = null, baseFontSize = null }) {
   const isMobile = isMobileDevice();
   const hwSettings = getHardwarePrinterSettingsCached(branchId);
 
@@ -233,6 +236,9 @@ export function printHtml({ title = "", html, printerType = 'bill', branchId = n
   if (printerType === 'kot' && (!targetPrinter || targetPrinter.enabled === false)) {
     targetPrinter = hwSettings?.cashierPrinter;
   }
+
+  const effectiveWidthMm = paperWidthMm || targetPrinter?.paperWidthMm || 80;
+  const effectiveFontSize = baseFontSize || 12;
 
   const isNetworkPrinter = targetPrinter?.connectionType === 'lan' || targetPrinter?.connectionType === 'wifi';
   const hasValidIp = Boolean(targetPrinter?.ip && targetPrinter.ip.trim().length > 0);
@@ -243,7 +249,7 @@ export function printHtml({ title = "", html, printerType = 'bill', branchId = n
   // 2) User is on a mobile device, OR target printer is a network printer (LAN/Wi-Fi with IP), OR silent print mode is active with IP
   if (!forceBrowser && !isBrowserPreviewMode && (isMobile || (targetPrinter && targetPrinter.enabled !== false && hasValidIp && (isNetworkPrinter || hwSettings?.printMode === 'silent')))) {
     sendSilentPrintJob({
-      printer: { ...targetPrinter, bridgeUrl: hwSettings?.bridgeUrl },
+      printer: { ...targetPrinter, paperWidthMm: effectiveWidthMm, bridgeUrl: hwSettings?.bridgeUrl },
       html,
       title,
       type: printerType,
@@ -261,11 +267,11 @@ export function printHtml({ title = "", html, printerType = 'bill', branchId = n
   }
 
   // USB / System printer (e.g. POS-80C on USB002): Prints via Windows printer driver
-  const ok = printViaIframe({ title, html });
+  const ok = printViaIframe({ title, html, paperWidthMm: effectiveWidthMm, baseFontSize: effectiveFontSize });
   if (ok) return true;
 
   // Fallback: try popup printing (may be blocked).
-  const popupOk = openPrintWindow({ title, html });
+  const popupOk = openPrintWindow({ title, html, paperWidthMm: effectiveWidthMm, baseFontSize: effectiveFontSize });
   if (!popupOk) {
     alert("Printing blocked by the browser. Please allow popups or enable printing permissions for this site.");
     return false;
@@ -296,7 +302,11 @@ function buildHeaderHtml({ logoUrl, shopName, branchName, contact, addressLines,
   const settings = formatSettings || {};
   const parts = [];
 
-  const order = settings.elementsOrder || ['logo', 'shopName', 'branchName', 'address', 'contact', 'gstNumber', 'fssai'];
+  const defaultHeaderOrder = ['logo', 'shopName', 'branchName', 'address', 'contact', 'gstNumber', 'fssai'];
+  const baseOrder = Array.isArray(settings.elementsOrder) && settings.elementsOrder.length > 0
+    ? settings.elementsOrder
+    : defaultHeaderOrder;
+  const order = [...baseOrder, ...defaultHeaderOrder.filter((k) => !baseOrder.includes(k))];
   order.forEach((key) => {
     if (key === 'logo' && settings.includeLogo !== false && logoUrl) {
       parts.push(`<img class="logo" src="${escapeHtml(logoUrl)}" alt="logo" />`);
@@ -370,7 +380,9 @@ export function printKot({
   ].filter(Boolean);
 
   const rows = (items || []).map((it, idx) => {
-    const notes = it?.notes ? `<div class="tiny muted wrap">Note: ${escapeHtml(it.notes)}</div>` : "";
+    const rawNote = it?.notes ?? it?.note ?? it?.description ?? it?.suggestion ?? it?.specialInstructions ?? "";
+    const trimmedNote = typeof rawNote === "string" ? rawNote.trim() : String(rawNote || "").trim();
+    const notes = trimmedNote ? `<div class="tiny muted wrap">Note: ${escapeHtml(trimmedNote)}</div>` : "";
     return `
       <tr>
         <td style="width: 25px;">${idx + 1}</td>
@@ -579,6 +591,8 @@ export function printBill({
     printerType: 'bill',
     branchId,
     forceBrowser,
+    paperWidthMm: paperWidth,
+    baseFontSize: baseFont,
     header,
     meta: {
       ...(meta || {}),

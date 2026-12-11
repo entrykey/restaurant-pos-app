@@ -12,10 +12,32 @@ export const resolveItemTypeKeyword = (rawType) => {
 
 const IGNORED_CATEGORIES = new Set(["others", "general", "all", "none", "uncategorized", "default"]);
 
+const cleanLabelTerm = (val) => {
+  if (!val) return "";
+  const raw = typeof val === "object" ? (val.displayString || val.name || val.title || "") : String(val);
+  const trimmed = raw.trim();
+  if (!trimmed || /^[a-f0-9]{24}$/i.test(trimmed)) return "";
+  return trimmed.replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+};
+
+const getStoredBusinessContext = () => {
+  if (typeof window === "undefined" || !window.localStorage) return { businessType: "", subType: "" };
+  try {
+    return {
+      businessType: cleanLabelTerm(window.localStorage.getItem("pos_businessTypeName") || window.localStorage.getItem("pos_businessType")),
+      subType: cleanLabelTerm(window.localStorage.getItem("pos_businessSubtypeName") || window.localStorage.getItem("pos_businessSubtype")),
+    };
+  } catch {
+    return { businessType: "", subType: "" };
+  }
+};
+
 export const getBingImage = (nameOrItem, categoryOrOptions = {}, itemTypeOrOptions = {}, extraOptions = {}) => {
   let name = "";
   let category = "";
   let itemType = "";
+  let businessType = "";
+  let subType = "";
   let opts = {};
 
   if (typeof nameOrItem === "object" && nameOrItem !== null) {
@@ -23,6 +45,8 @@ export const getBingImage = (nameOrItem, categoryOrOptions = {}, itemTypeOrOptio
     name = itm.name || itm.title || "";
     category = itm.categoryName || itm.category || (typeof itm.categoryId === "object" ? itm.categoryId?.name : "") || "";
     itemType = itm.itemType || itm.type || itm.productType || "";
+    businessType = cleanLabelTerm(itm.businessTypeName || itm.businessType);
+    subType = cleanLabelTerm(itm.subTypeName || itm.businessSubtype || itm.subType);
     opts = typeof categoryOrOptions === "object" && categoryOrOptions !== null ? categoryOrOptions : {};
   } else {
     name = String(nameOrItem || "").trim();
@@ -42,16 +66,26 @@ export const getBingImage = (nameOrItem, categoryOrOptions = {}, itemTypeOrOptio
     }
   }
 
-  // Allow options to supply or override category / itemType
+  // Allow options to supply or override category / itemType / businessType / subType
   if (opts.category && !category) category = opts.category;
   if (opts.itemType && !itemType) itemType = opts.itemType;
+  if (opts.businessType) businessType = cleanLabelTerm(opts.businessType);
+  if (opts.subType || opts.businessSubtype) subType = cleanLabelTerm(opts.subType || opts.businessSubtype);
+
+  if (!businessType || !subType) {
+    const stored = getStoredBusinessContext();
+    if (!businessType) businessType = stored.businessType;
+    if (!subType) subType = stored.subType;
+  }
 
   const cleanName = String(name || "").trim();
-  const cleanCat = String(category || "").trim();
+  const cleanCat = cleanLabelTerm(category);
   const cleanType = opts.literalItemType ? String(itemType || "").trim() : resolveItemTypeKeyword(itemType);
 
-  // Build search query: name, category, item type, and png
+  // Build search query: name, category, subType, businessType, item type, and png
   const queryParts = [];
+  const hasToken = (term) =>
+    queryParts.some((p) => p.toLowerCase().includes(term.toLowerCase()));
 
   if (cleanName) {
     queryParts.push(cleanName);
@@ -60,16 +94,20 @@ export const getBingImage = (nameOrItem, categoryOrOptions = {}, itemTypeOrOptio
   if (
     cleanCat &&
     !IGNORED_CATEGORIES.has(cleanCat.toLowerCase()) &&
-    !cleanName.toLowerCase().includes(cleanCat.toLowerCase())
+    !hasToken(cleanCat)
   ) {
     queryParts.push(cleanCat);
   }
 
-  if (
-    cleanType &&
-    !cleanName.toLowerCase().includes(cleanType.toLowerCase()) &&
-    !cleanCat.toLowerCase().includes(cleanType.toLowerCase())
-  ) {
+  if (subType && !hasToken(subType)) {
+    queryParts.push(subType);
+  }
+
+  if (businessType && !hasToken(businessType)) {
+    queryParts.push(businessType);
+  }
+
+  if (cleanType && !hasToken(cleanType)) {
     queryParts.push(cleanType);
   }
 

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { usePermission } from "../../auth/usePermission";
 import { MODULES } from "../../config/permissionStructure";
 import { ACTIONS } from "../../constants/actions";
-import { ShoppingBag, Users, Link as LinkIcon, Unlink, X } from "lucide-react";
+import { ShoppingBag, Users, Link as LinkIcon, Unlink, X, Scissors } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import TableCard from "../../components/TableCard";
 import { useTheme } from "../../context/ThemeContext";
@@ -231,8 +231,9 @@ const DiningHall = ({
     );
   };
 
-  // Join Table Logic
+  // Join & Split Table Logic
   const [isJoinMode, setIsJoinMode] = useState(false);
+  const [isSplitMode, setIsSplitMode] = useState(false);
   const [selectedTables, setSelectedTables] = useState([]);
   const [contextMenu, setContextMenu] = useState(null); // { x, y, table }
 
@@ -290,11 +291,51 @@ const DiningHall = ({
   };
 
   const toggleJoinMode = () => {
+    setIsSplitMode(false);
     setIsJoinMode(!isJoinMode);
     setSelectedTables([]);
   };
 
+  const toggleSplitMode = () => {
+    setIsJoinMode(false);
+    setSelectedTables([]);
+    setIsSplitMode(!isSplitMode);
+  };
+
+  const handleSplitTable = async (table) => {
+    try {
+      const targetId = table.id || table._id;
+      const created = await tableMergeService.splitTable({ tableId: targetId });
+      toast.success(`Split seat Table ${created?.tableNumber || ''} created`);
+      setIsSplitMode(false);
+      if (refreshData) await refreshData();
+    } catch (err) {
+      console.error("Split table error:", err);
+      toast.error(err?.message || "Failed to split table");
+    }
+  };
+
+  const handleUnsplitTable = async (table) => {
+    try {
+      const targetId = table.id || table._id;
+      await tableMergeService.unsplitTable({ tableId: targetId });
+      toast.success(`Split seat ${table.name || ''} removed`);
+      if (refreshData) await refreshData();
+    } catch (err) {
+      console.error("Unsplit table error:", err);
+      toast.error(err?.message || "Failed to remove split table");
+    }
+  };
+
   const handleTableSelect = (table) => {
+    if (isSplitMode) {
+      if (table.isCombined) {
+        toast.error("Cannot split a merged table. Unmerge it first.");
+        return;
+      }
+      handleSplitTable(table);
+      return;
+    }
     if (isJoinMode) {
       if (selectedTables.includes(table.id)) {
         setSelectedTables(selectedTables.filter(id => id !== table.id));
@@ -439,6 +480,16 @@ const DiningHall = ({
               Join Tables
             </button>
           ))}
+
+          {can(MODULES.POS, ACTIONS.POS_DINING_JOINTABLES) && !isJoinMode && (
+            <button
+              onClick={toggleSplitMode}
+              className={`${isSplitMode ? 'bg-amber-600 text-white border-amber-600' : `${theme.surfaceBg} border-2 ${theme.borderLight} ${theme.textPrimary} ${theme.sidebarItemHoverBg}`} px-4 py-2 rounded-2xl font-bold transition-colors flex items-center justify-center gap-2 flex-1 md:flex-none text-center`}
+            >
+              <Scissors size={16} />
+              <span>{isSplitMode ? 'Cancel Split' : 'Split Table'}</span>
+            </button>
+          )}
 
           {can(MODULES.POS, ACTIONS.POS_DINING_TAKEAWAY) && (
             <button
@@ -596,6 +647,38 @@ const DiningHall = ({
               >
                 <LinkIcon size={15} className="text-indigo-600" />
                 <span>Join Table</span>
+              </button>
+            )}
+
+            {/* Split Table / Share Vacant Seat option */}
+            {!contextMenu.table.isCombined && (
+              <button
+                type="button"
+                onClick={() => {
+                  const t = contextMenu.table;
+                  setContextMenu(null);
+                  handleSplitTable(t);
+                }}
+                className={`w-full text-left px-3 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2.5 ${theme.textPrimary} hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors cursor-pointer`}
+              >
+                <Scissors size={15} className="text-amber-600" />
+                <span>Split Table (Share Seat)</span>
+              </button>
+            )}
+
+            {/* Remove Split Seat option */}
+            {contextMenu.table.isSplitSeat && !contextMenu.table.order && (
+              <button
+                type="button"
+                onClick={() => {
+                  const t = contextMenu.table;
+                  setContextMenu(null);
+                  handleUnsplitTable(t);
+                }}
+                className={`w-full text-left px-3 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer`}
+              >
+                <X size={15} />
+                <span>Remove Split Seat</span>
               </button>
             )}
 

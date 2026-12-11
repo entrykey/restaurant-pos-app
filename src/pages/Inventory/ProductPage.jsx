@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, useLocation, Link } from 'react-router-dom';
 import { ALL_FIELDS } from '../../config/itemFields';
 import { ChevronRight, Save, X, Plus, Trash2, ArrowLeft, ClipboardList, ChevronDown, Package, FilePlus, Barcode, Scan, Printer, Tag, Layers, Settings, Building2, AlertTriangle, ArrowRight, Calculator, UserCheck, Truck, Coins, DollarSign, Sliders, ArrowUp, ArrowDown, RotateCcw, Move, GripVertical, LayoutGrid } from 'lucide-react';
@@ -14,6 +14,45 @@ import CommonSelect from '../../components/ui/CommonSelect';
 import Modal from '../../components/ui/Modal';
 import BarcodePrintDialog from '../../components/modals/BarcodePrintDialog';
 import { getErrorMessage } from '../../utils/errorUtils';
+
+const PORTION_CIRCLE_OPTIONS = [
+    { value: 0.25, fraction: '1/4', defaultName: 'Quarter' },
+    { value: 0.33, fraction: '1/3', defaultName: '1/3 Portion' },
+    { value: 0.5, fraction: '1/2', defaultName: 'Half' },
+    { value: 0.75, fraction: '3/4', defaultName: '3/4 Portion' },
+    { value: 1, fraction: 'Full', defaultName: 'Full' },
+    { value: 2, fraction: '2×', defaultName: 'Double' },
+];
+
+const PortionCircleIcon = ({ factor, size = 20, active = false }) => {
+    const val = Number(factor) || 0;
+    const clamped = Math.min(1, Math.max(0, val));
+    const cx = 12;
+    const cy = 12;
+    const r = 9.5;
+    const stroke = active ? '#4f46e5' : 'currentColor';
+    const fill = active ? '#4f46e5' : '#6366f1';
+
+    let slicePath = '';
+    if (clamped > 0 && clamped < 1) {
+        const angle = clamped * 2 * Math.PI - Math.PI / 2;
+        const x = cx + r * Math.cos(angle);
+        const y = cy + r * Math.sin(angle);
+        const largeArc = clamped > 0.5 ? 1 : 0;
+        slicePath = `M ${cx} ${cy} L ${cx} ${cy - r} A ${r} ${r} 0 ${largeArc} 1 ${x.toFixed(2)} ${y.toFixed(2)} Z`;
+    }
+
+    return (
+        <svg width={size} height={size} viewBox="0 0 24 24" className="shrink-0">
+            <circle cx={cx} cy={cy} r={r} fill="none" stroke={stroke} strokeWidth="2" opacity="0.35" />
+            {clamped >= 1 ? (
+                <circle cx={cx} cy={cy} r={r} fill={fill} />
+            ) : slicePath ? (
+                <path d={slicePath} fill={fill} />
+            ) : null}
+        </svg>
+    );
+};
 
 const ProductPage = ({ menu, setMenu, inventoryItems, setInventoryItems, asDialog, onClose, fixedBranchId, prefillData, activeTabOverride, id: propId, sourcePage: propSourcePage, returnState: propReturnState, returnUrl: propReturnUrl, canViewMenu, canViewItems, canViewTradeItems }) => {
     const { user } = useAuth();
@@ -305,6 +344,30 @@ const ProductPage = ({ menu, setMenu, inventoryItems, setInventoryItems, asDialo
     const [hasVariants, setHasVariants] = useState(Boolean(location.state?.formData?.portionPricing?.length));
     const [showMaterialUsage, setShowMaterialUsage] = useState(false);
     const [variantBomDraft, setVariantBomDraft] = useState({});
+    const [showPortionPicker, setShowPortionPicker] = useState(false);
+    const [portionPickerUpward, setPortionPickerUpward] = useState(true);
+    const portionPickerRef = useRef(null);
+
+    const togglePortionPicker = () => {
+        if (!showPortionPicker && portionPickerRef.current) {
+            const rect = portionPickerRef.current.getBoundingClientRect();
+            const spaceBelow = window.innerHeight - rect.bottom;
+            const spaceAbove = rect.top;
+            setPortionPickerUpward(spaceBelow < 260 && spaceAbove >= spaceBelow);
+        }
+        setShowPortionPicker((prev) => !prev);
+    };
+
+    useEffect(() => {
+        if (!showPortionPicker) return;
+        const handleOutside = (e) => {
+            if (portionPickerRef.current && !portionPickerRef.current.contains(e.target)) {
+                setShowPortionPicker(false);
+            }
+        };
+        document.addEventListener('mousedown', handleOutside);
+        return () => document.removeEventListener('mousedown', handleOutside);
+    }, [showPortionPicker]);
 
     const inventoryMode = formData.inventoryMode || "shared";
     const isSeparateStock = hasVariants && inventoryMode === "separate";
@@ -1480,8 +1543,13 @@ const ProductPage = ({ menu, setMenu, inventoryItems, setInventoryItems, asDialo
             }
 
             if (asDialog && onClose) {
-                onClose(newItem);
-            } else if (sourcePage === 'purchase' || returnUrl) {
+                if (!isEditing && sourcePage !== 'purchase' && sourcePage !== 'sale') {
+                    onClose(newItem, true);
+                    handleReset();
+                } else {
+                    onClose(newItem, false);
+                }
+            } else if (sourcePage === 'purchase' || sourcePage === 'sale' || returnUrl) {
                 // Return to source page with the new product and original state
                 navigate(returnUrl || '/purchases/new', { 
                     state: { 
@@ -1489,6 +1557,8 @@ const ProductPage = ({ menu, setMenu, inventoryItems, setInventoryItems, asDialo
                         newProduct: newItem 
                     } 
                 });
+            } else if (!isEditing) {
+                handleReset();
             } else {
                 navigate('/inventory', { state: { activeTab: currentTab } });
             }
@@ -1505,17 +1575,34 @@ const ProductPage = ({ menu, setMenu, inventoryItems, setInventoryItems, asDialo
             ? settings?.ENABLE_STOCK_ITEMS !== false 
             : (activeTab === 'menu' ? settings?.ENABLE_MANUFACTURED_ITEMS !== false : settings?.ENABLE_TRADE_ITEMS !== false);
 
+        const defaultUnitId = units.length > 0 ? (units[0]._id || units[0].id || "") : "";
+
         setFormData({
+            name: '',
+            itemCode: '',
+            barcode: '',
+            description: '',
+            categoryId: '',
+            unitId: defaultUnitId,
+            secondaryUnitId: '',
             itemType: activeTab === 'menu' ? 'MANUFACTURED' : (activeTab === 'raw' ? 'STOCK' : 'TRADE'),
             isSellable: defaultIsSellable,
             status: 'ACTIVE',
             stockApplicable: true,
             conversionFactor: 1,
+            taxId: '',
             taxPercent: 0,
+            isExclusiveTax: false,
+            hsnSacCode: '',
             purchasePrice: 0,
             sellingPrice: 0,
-            mrp: 0
+            mrp: 0,
+            openingStock: 0,
+            minStockAlert: 0,
+            portionPricing: [],
+            inventoryMode: 'shared',
         });
+        setSelectedTaxType("");
         setIngredients([]);
         setItemAttributes({});
         setHasVariants(false);
@@ -2289,19 +2376,87 @@ const ProductPage = ({ menu, setMenu, inventoryItems, setInventoryItems, asDialo
                                             </div>
                                         </>
                                     ) : (
-                                        <div>
+                                        <div className="relative" ref={portionPickerRef}>
                                             <label className={`text-[10px] font-black ${theme.textSecondary} uppercase tracking-widest mb-2 block`}>Portion Factor</label>
-                                            <input
-                                                type="number"
-                                                step="any"
-                                                onWheel={(e) => e.target.blur()}
-                                                onFocus={(e) => e.target.select()}
-                                                value={newPortion.quantityFactor}
-                                                onChange={(e) => setNewPortion({ ...newPortion, quantityFactor: e.target.value })}
-                                                placeholder="1 = Full, 0.5 = Half"
-                                                className={`w-full p-4 border-2 ${theme.inputBorder} ${theme.inputBg} ${theme.textPrimary} rounded-xl font-bold outline-none focus:border-indigo-500`}
-                                                title="How much of the main product this portion uses"
-                                            />
+                                            <div className="relative">
+                                                <input
+                                                    type="number"
+                                                    step="any"
+                                                    onWheel={(e) => e.target.blur()}
+                                                    onFocus={(e) => e.target.select()}
+                                                    value={newPortion.quantityFactor}
+                                                    onChange={(e) => setNewPortion({ ...newPortion, quantityFactor: e.target.value })}
+                                                    placeholder="1 = Full, 0.5 = Half"
+                                                    className={`w-full pl-4 pr-12 py-4 border-2 ${theme.inputBorder} ${theme.inputBg} ${theme.textPrimary} rounded-xl font-bold outline-none focus:border-indigo-500`}
+                                                    title="How much of the main product this portion uses"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={togglePortionPicker}
+                                                    title="Select portion visually"
+                                                    className={`absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center border transition-all cursor-pointer ${
+                                                        showPortionPicker
+                                                            ? 'border-indigo-500 bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-300'
+                                                            : `${theme.borderLight} ${theme.surfaceBg} text-indigo-600 dark:text-indigo-400 hover:border-indigo-400`
+                                                    }`}
+                                                >
+                                                    <PortionCircleIcon factor={newPortion.quantityFactor} size={20} active={showPortionPicker} />
+                                                </button>
+                                            </div>
+
+                                            {showPortionPicker && (
+                                                <div className={`absolute right-0 sm:left-0 ${portionPickerUpward ? 'bottom-full mb-2' : 'top-full mt-2'} w-72 sm:w-80 rounded-2xl shadow-2xl border p-3.5 z-[120] ${theme.surfaceBg} ${theme.borderLight}`}>
+                                                    <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-gray-200/70 dark:border-gray-700/70">
+                                                        <div className="min-w-0">
+                                                            <div className={`text-[10px] font-black uppercase tracking-widest ${theme.textMuted}`}>
+                                                                Select Portion
+                                                            </div>
+                                                            <div className={`text-xs font-black truncate ${theme.textHeading}`}>
+                                                                {formData.name?.trim() || 'Product'}
+                                                            </div>
+                                                        </div>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setShowPortionPicker(false)}
+                                                            className={`p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 ${theme.textMuted}`}
+                                                        >
+                                                            <X size={14} />
+                                                        </button>
+                                                    </div>
+
+                                                    <div className="grid grid-cols-3 gap-2">
+                                                        {PORTION_CIRCLE_OPTIONS.map((opt) => {
+                                                            const isSelected = Math.abs(Number(newPortion.quantityFactor) - opt.value) < 0.001;
+                                                            const productLabel = formData.name?.trim() || 'Product';
+                                                            return (
+                                                                <button
+                                                                    key={opt.value}
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setNewPortion((prev) => ({
+                                                                            ...prev,
+                                                                            quantityFactor: opt.value,
+                                                                            name: prev.name?.trim() ? prev.name : opt.defaultName,
+                                                                        }));
+                                                                        setShowPortionPicker(false);
+                                                                    }}
+                                                                    className={`flex flex-col items-center justify-center p-2.5 rounded-xl border-2 transition-all cursor-pointer text-center ${
+                                                                        isSelected
+                                                                            ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
+                                                                            : `${theme.borderLight} hover:border-indigo-300 ${theme.textPrimary}`
+                                                                    }`}
+                                                                >
+                                                                    <PortionCircleIcon factor={opt.value} size={28} active={isSelected} />
+                                                                    <span className="text-xs font-black mt-1.5">{opt.fraction}</span>
+                                                                    <span className={`text-[10px] font-bold truncate w-full ${theme.textMuted}`}>
+                                                                        {opt.fraction} {productLabel}
+                                                                    </span>
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                </div>
+                                            )}
                                         </div>
                                     )}
                                     <button
