@@ -167,9 +167,10 @@ export default function Login({
         localStorage.setItem("permissions", JSON.stringify(user.permissions));
       }
 
-      if (user.shop_id) {
+      const targetShopId = user.shopId || user.shop_id;
+      if (targetShopId) {
         try {
-          const shop = await shopService.getShopById(user.shop_id);
+          const shop = await shopService.getShopById(targetShopId);
 
           if (shop) {
             if (onSetBusinessType) onSetBusinessType(shop.businessType);

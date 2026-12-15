@@ -23,6 +23,14 @@ api.interceptors.request.use(
         if (activeShopId && activeShopId !== 'null' && activeShopId !== 'undefined') {
             config.headers['x-shop-id'] = activeShopId;
         }
+        // Let the browser set multipart/form-data with the exact boundary for FormData payloads
+        if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+            if (typeof config.headers?.delete === 'function') {
+                config.headers.delete('Content-Type');
+            } else if (config.headers) {
+                delete config.headers['Content-Type'];
+            }
+        }
         return config;
     },
     (error) => Promise.reject(error)
@@ -313,11 +321,7 @@ export const shopService = {
                 fd.append('logo', file);
                 return fd;
             })();
-            const response = await api.post(`/shops/${shopId}/logo`, data, {
-                headers: {
-                    'Content-Type': 'multipart/form-data'
-                }
-            });
+            const response = await api.post(`/shops/${shopId}/logo`, data);
             return response.data;
         } catch (error) {
             console.error("Error uploading shop logo:", error);
