@@ -52,8 +52,6 @@ export const DiningProvider = ({ children }) => {
 
         if (!branchId || hasPermissionError) {
             if (!isPolling) {
-                setTables([]);
-                setCategories([]);
                 setLoading(false);
             }
             return;
@@ -302,7 +300,6 @@ export const DiningProvider = ({ children }) => {
 
                     const shouldPreserveLocalOrder =
                         hasLocalPending &&
-                        String(activeTableId) === key &&
                         prevItemsCount > 0 &&
                         (isSameBackendOrder || !nextHasBackendOrder || prevItemsCount !== nextItemsCount);
 
@@ -344,7 +341,7 @@ export const DiningProvider = ({ children }) => {
         } finally {
             if (!isPolling) setLoading(false);
         }
-    }, [resolveBranchId, activeTableId, user, enabledModules, hasPermissionError]);
+    }, [resolveBranchId, user, enabledModules, hasPermissionError]);
 
     useEffect(() => {
         if (!user || hasPermissionError) {

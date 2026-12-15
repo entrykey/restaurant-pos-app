@@ -62,23 +62,23 @@ const CustomizationModal = ({
     if (!item) return null;
 
     return (
-        <Modal isOpen={isOpen} onClose={onClose} className="md:max-w-lg">
-            <div className="flex flex-col h-full md:h-auto">
-                <div className="mb-4">
-                    <span className={`text-xs font-black ${theme.textMuted} uppercase tracking-widest`}>
+        <Modal isOpen={isOpen} onClose={onClose} className="max-w-[95vw] sm:max-w-lg">
+            <div className="flex flex-col">
+                <div className="mb-3 sm:mb-4">
+                    <span className={`text-[11px] sm:text-xs font-black ${theme.textMuted} uppercase tracking-widest`}>
                         {item.category}
                     </span>
-                    <h3 className={`text-2xl font-black ${theme.textHeading}`}>{item.name}</h3>
+                    <h3 className={`text-lg sm:text-2xl font-black leading-tight ${theme.textHeading} break-words`}>{item.name}</h3>
                 </div>
 
-                <div className="space-y-8 flex-1 overflow-y-auto">
+                <div className="space-y-4 sm:space-y-6">
                     {/* Portion Pricing Selection (New System) */}
                     {item.portionPricing && item.portionPricing.length > 0 && (
                         <div>
-                            <label className={`text-xs font-black ${theme.textMuted} uppercase mb-3 block`}>
+                            <label className={`text-xs font-black ${theme.textMuted} uppercase mb-2.5 sm:mb-3 block`}>
                                 Select Portion / Variation
                             </label>
-                            <div className="grid grid-cols-2 gap-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
                                 {item.portionPricing.map((p, i) => {
                                     const isSelected = customVariant?.name === p.name;
                                     return (
@@ -86,7 +86,7 @@ const CustomizationModal = ({
                                             key={i}
                                             type="button"
                                             onClick={() => setCustomVariant(p)}
-                                            className={`p-4 rounded-2xl border-2 text-left transition-all ${isSelected
+                                            className={`p-3 sm:p-4 rounded-2xl border-2 text-left transition-all ${isSelected
                                                     ? "border-indigo-600 bg-indigo-50/80 shadow-md ring-2 ring-indigo-500/20"
                                                     : `${theme.borderLight} hover:border-indigo-200 ${theme.surfaceBg}`
                                                 }`}
@@ -110,10 +110,10 @@ const CustomizationModal = ({
                     {/* Variant Selection (Legacy Volume/Portion system) */}
                     {item.variants && item.variants.length > 0 && (!item.portionPricing || item.portionPricing.length === 0) && (
                         <div>
-                            <label className={`text-xs font-black ${theme.textMuted} uppercase mb-3 block`}>
+                            <label className={`text-xs font-black ${theme.textMuted} uppercase mb-2.5 sm:mb-3 block`}>
                                 Select Size / Portion
                             </label>
-                            <div className="grid grid-cols-2 gap-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
                                 {item.variants.map((v, i) => {
                                     const isSelected = customVariant?.name === v.name;
                                     return (
@@ -121,7 +121,7 @@ const CustomizationModal = ({
                                             key={i}
                                             type="button"
                                             onClick={() => setCustomVariant(v)}
-                                            className={`p-4 rounded-2xl border-2 text-left transition-all ${isSelected
+                                            className={`p-3 sm:p-4 rounded-2xl border-2 text-left transition-all ${isSelected
                                                     ? "border-indigo-600 bg-indigo-50/80 shadow-md ring-2 ring-indigo-500/20"
                                                     : `${theme.borderLight} hover:border-indigo-200 ${theme.surfaceBg}`
                                                 }`}
@@ -146,25 +146,25 @@ const CustomizationModal = ({
                                     ? "bg-emerald-50/90 border-emerald-200 text-emerald-900"
                                     : "bg-amber-50/90 border-amber-200 text-amber-900"
                             }`}>
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-2">
+                                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                                    <div className="flex items-center gap-2 min-w-0">
                                         {scale.isScaleConnected ? (
                                             <>
-                                                <span className="relative flex h-2.5 w-2.5">
+                                                <span className="relative flex h-2.5 w-2.5 shrink-0">
                                                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                                                     <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
                                                 </span>
-                                                <div className="flex flex-col">
+                                                <div className="flex flex-col min-w-0">
                                                     <span className="text-xs font-bold">
                                                         Scale Live: <strong className="text-sm font-black text-emerald-700">{scale.scaleWeight.toFixed(3)} KG</strong>
                                                     </span>
-                                                    <span className="text-[10px] text-emerald-600 font-medium">{scale.scalePortName}</span>
+                                                    <span className="text-[10px] text-emerald-600 font-medium truncate">{scale.scalePortName}</span>
                                                 </div>
                                             </>
                                         ) : (
                                             <>
                                                 <Plug className="w-4 h-4 text-amber-600 shrink-0" />
-                                                <div className="flex flex-col">
+                                                <div className="flex flex-col min-w-0">
                                                     <span className="text-xs font-bold">Scale Disconnected</span>
                                                     <span className="text-[10px] text-amber-700 font-medium">Supports USB Serial & Wi-Fi IP Scale</span>
                                                 </div>
@@ -172,13 +172,13 @@ const CustomizationModal = ({
                                         )}
                                     </div>
 
-                                    <div className="flex items-center gap-1.5">
+                                    <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto shrink-0">
                                         {scale.isScaleConnected ? (
                                             <>
                                                 <button
                                                     type="button"
                                                     onClick={handleGrabWeight}
-                                                    className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg shadow text-[11px] font-black flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
+                                                    className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg shadow text-[11px] font-black flex items-center gap-1 whitespace-nowrap active:scale-95 transition-all cursor-pointer"
                                                 >
                                                     <Zap size={12} />
                                                     Grab Weight
@@ -186,19 +186,19 @@ const CustomizationModal = ({
                                                 <button
                                                     type="button"
                                                     onClick={() => scale.disconnectScale()}
-                                                    className="px-2 py-1 bg-red-100 hover:bg-red-200 text-red-700 rounded-lg text-[11px] font-bold active:scale-95 transition-all cursor-pointer"
+                                                    className="px-2.5 py-1.5 bg-red-100 hover:bg-red-200 text-red-700 rounded-lg text-[11px] font-bold whitespace-nowrap active:scale-95 transition-all cursor-pointer"
                                                     title="Disconnect Scale"
                                                 >
                                                     Disconnect
                                                 </button>
                                             </>
                                         ) : (
-                                            <div className="flex items-center gap-1">
+                                            <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
                                                 {scale.isWebSerialSupported && (
                                                     <button
                                                         type="button"
                                                         onClick={() => scale.connectWebSerial()}
-                                                        className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow text-[11px] font-black flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
+                                                        className="flex-1 sm:flex-initial justify-center px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow text-[11px] font-black flex items-center gap-1 whitespace-nowrap active:scale-95 transition-all cursor-pointer"
                                                         title="Connect USB Scale via Web Serial"
                                                     >
                                                         <Usb size={12} />
@@ -208,7 +208,7 @@ const CustomizationModal = ({
                                                 <button
                                                     type="button"
                                                     onClick={() => setShowWifiForm(!showWifiForm)}
-                                                    className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg shadow text-[11px] font-black flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
+                                                    className="flex-1 sm:flex-initial justify-center px-2.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg shadow text-[11px] font-black flex items-center gap-1 whitespace-nowrap active:scale-95 transition-all cursor-pointer"
                                                     title="Connect Wi-Fi Scale over LAN IP"
                                                 >
                                                     <Wifi size={12} />
@@ -225,28 +225,30 @@ const CustomizationModal = ({
                                         <div className="text-[11px] font-black uppercase text-amber-900 tracking-wider">
                                             Connect Wi-Fi / LAN Network Scale
                                         </div>
-                                        <div className="flex items-center gap-2">
-                                            <input
-                                                type="text"
-                                                placeholder="Scale IP (e.g. 192.168.1.100)"
-                                                value={tempWifiIp}
-                                                onChange={(e) => setTempWifiIp(e.target.value)}
-                                                className="flex-1 px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs font-bold text-gray-800 outline-none focus:ring-2 focus:ring-amber-500"
-                                            />
-                                            <input
-                                                type="text"
-                                                placeholder="Port (8080)"
-                                                value={tempWifiPort}
-                                                onChange={(e) => setTempWifiPort(e.target.value)}
-                                                className="w-20 px-2 py-1.5 bg-white border border-amber-300 rounded-lg text-xs font-bold text-gray-800 outline-none focus:ring-2 focus:ring-amber-500"
-                                            />
+                                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                                            <div className="flex items-center gap-2 flex-1 min-w-0">
+                                                <input
+                                                    type="text"
+                                                    placeholder="Scale IP (e.g. 192.168.1.100)"
+                                                    value={tempWifiIp}
+                                                    onChange={(e) => setTempWifiIp(e.target.value)}
+                                                    className="min-w-0 flex-1 px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs font-bold text-gray-800 outline-none focus:ring-2 focus:ring-amber-500"
+                                                />
+                                                <input
+                                                    type="text"
+                                                    placeholder="Port (8080)"
+                                                    value={tempWifiPort}
+                                                    onChange={(e) => setTempWifiPort(e.target.value)}
+                                                    className="w-20 shrink-0 px-2 py-1.5 bg-white border border-amber-300 rounded-lg text-xs font-bold text-gray-800 outline-none focus:ring-2 focus:ring-amber-500"
+                                                />
+                                            </div>
                                             <button
                                                 type="button"
                                                 onClick={() => {
                                                     scale.connectWifiScale(tempWifiIp, tempWifiPort);
                                                     setShowWifiForm(false);
                                                 }}
-                                                className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-black rounded-lg text-xs shadow active:scale-95 transition-all cursor-pointer"
+                                                className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-black rounded-lg text-xs shadow active:scale-95 transition-all cursor-pointer shrink-0"
                                             >
                                                 Connect
                                             </button>
@@ -299,14 +301,14 @@ const CustomizationModal = ({
                                 </div>
                             </div>
 
-                            <div className={`flex items-center gap-3 ${theme.pageBg} p-4 rounded-2xl border-2 border-indigo-100`}>
+                            <div className={`flex items-center gap-2.5 sm:gap-3 ${theme.pageBg} p-3 sm:p-4 rounded-2xl border-2 border-indigo-100`}>
                                 <button
                                     type="button"
                                     onClick={handleGrabWeight}
                                     title="Grab live weight from scale"
                                     className="p-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded-xl transition-all active:scale-95 cursor-pointer shrink-0"
                                 >
-                                    <Scale size={24} />
+                                    <Scale size={22} />
                                 </button>
                                 <input
                                     type="number"
@@ -314,13 +316,13 @@ const CustomizationModal = ({
                                     onChange={(e) => {
                                         setCustomWeightInput(e.target.value);
                                     }}
-                                    className={`flex-1 bg-transparent text-3xl font-black ${theme.textPrimary} outline-none w-28`}
+                                    className={`min-w-0 flex-1 bg-transparent text-2xl sm:text-3xl font-black ${theme.textPrimary} outline-none`}
                                     step="any"
                                     min="0.001"
                                     placeholder="0.000"
                                     autoFocus
                                 />
-                                <span className={`font-bold ${theme.textMuted} uppercase`}>
+                                <span className={`font-bold text-xs sm:text-sm ${theme.textMuted} uppercase shrink-0`}>
                                     {customWeightUnit}
                                 </span>
                             </div>
@@ -408,7 +410,7 @@ const CustomizationModal = ({
                     )}
                 </div>
 
-                <div className={`mt-6 pt-6 border-t ${theme.borderLight} ${theme.pageBg} -mx-6 -mb-6 p-6 md:rounded-b-[40px]`}>
+                <div className={`mt-4 sm:mt-6 pt-4 sm:pt-5 border-t ${theme.borderLight} ${theme.pageBg} -mx-5 -mb-5 md:-mx-6 md:-mb-6 p-4 sm:p-5 md:p-6 md:rounded-b-[40px]`}>
                     <button
                         type="button"
                         onClick={(e) => {
@@ -423,7 +425,7 @@ const CustomizationModal = ({
                             }
                             onConfirm();
                         }}
-                        className="w-full bg-indigo-600 text-white py-4 rounded-2xl font-bold shadow-xl flex justify-between px-8 hover:bg-indigo-700 active:scale-95 transition-all"
+                        className="w-full bg-indigo-600 text-white py-3.5 sm:py-4 rounded-2xl font-bold shadow-xl flex justify-between items-center px-5 sm:px-8 hover:bg-indigo-700 active:scale-95 transition-all cursor-pointer"
                     >
                         <span>Add to Order</span>
                         <span>

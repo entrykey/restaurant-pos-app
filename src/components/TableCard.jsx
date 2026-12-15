@@ -89,8 +89,26 @@ const TableCard = ({
                {table.diningCategoryId?.name || 'Area'}
             </span>
             <span className={`text-[10px] md:text-xs font-bold flex items-center gap-1 ${table.status === 'occupied' ? 'bg-white/20 text-white' : `${theme.sidebarItemHoverBg} ${theme.textSecondary}`} px-2 py-0.5 rounded-full`}>
-              <Users size={12} /> {table.capacity}
+              <Armchair size={12} /> {table.capacity} {Number(table.capacity) === 1 ? 'Chair' : 'Chairs'}
             </span>
+            {table.isSplitSeat && (
+              <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full border ${
+                table.status === 'occupied'
+                  ? 'bg-amber-400/25 border-amber-300/40 text-white'
+                  : 'bg-amber-50 border-amber-200 text-amber-700 dark:bg-amber-950/60 dark:border-amber-800 dark:text-amber-300'
+              }`}>
+                {table.splitParentName ? `Split from ${table.splitParentName}` : 'Split Seat'}
+              </span>
+            )}
+            {!table.isSplitSeat && table.splitCount > 0 && (
+              <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full border ${
+                table.status === 'occupied'
+                  ? 'bg-amber-400/25 border-amber-300/40 text-white'
+                  : 'bg-amber-50 border-amber-200 text-amber-700 dark:bg-amber-950/60 dark:border-amber-800 dark:text-amber-300'
+              }`}>
+                Splitted ({table.splitCount})
+              </span>
+            )}
             {table.isParent && <span className="text-[10px] font-black uppercase bg-white/30 px-2 py-0.5 rounded-full">Master</span>}
             {table.parentTableId && <span className="text-[10px] font-black uppercase bg-white/30 px-2 py-0.5 rounded-full">Joined</span>}
             {table.isCombined && <span className="text-[10px] font-black uppercase bg-white/30 px-2 py-0.5 rounded-full">Merged</span>}
