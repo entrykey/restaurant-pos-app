@@ -390,14 +390,46 @@ export const TutorialProvider = ({ children }) => {
 
   const currentStep = activeSteps[currentStepIndex] || activeSteps[0];
 
+  const resolveTourPath = useCallback((routePath) => {
+    if (!routePath) return routePath;
+    const segs = String(location.pathname || '/').split('/').filter(Boolean);
+    const first = segs[0];
+    const NON_SHOP_ROOTS = new Set([
+      'dashboard', 'dininghall', 'takeaway', 'wholesale', 'online-orders',
+      'delivery-management', 'delivery-settlement', 'reservations', 'kds',
+      'inventory', 'reports', 'settings', 'staff', 'organization', 'suppliers',
+      'parties', 'service', 'purchases', 'business-types', 'shop-management',
+      'client-management', 'plan-management', 'subscription-management',
+      'table-management', 'offers', 'owner-dashboard', 'my-attendance',
+      'my-leaves', 'my-salary', 'staff-dashboard', 'sale-marking', 'sales-history',
+      'operating-expenses', 'pay-in', 'pay-out', 'login', 'register',
+      'forgot-password', 'profile', 'salesreturn', 'purchasereturn', 'menu'
+    ]);
+    if (first && !NON_SHOP_ROOTS.has(first)) {
+      return `/${first}${routePath}`;
+    }
+    return routePath;
+  }, [location.pathname]);
+
   // Navigate to step route if needed
   useEffect(() => {
+    const rawPath = String(location.pathname || '/');
+    const isAuthOrPublic =
+      rawPath === '/login' ||
+      rawPath.startsWith('/login/') ||
+      rawPath === '/register' ||
+      rawPath === '/forgot-password' ||
+      rawPath === '/owner-dashboard' ||
+      rawPath.startsWith('/menu/');
+    if (!user || isAuthOrPublic) return;
+
     if (isTourActive && currentStep && currentStep.routePath) {
-      if (!location.pathname.endsWith(currentStep.routePath)) {
-        navigate(currentStep.routePath);
+      const targetPath = resolveTourPath(currentStep.routePath);
+      if (rawPath !== targetPath && !rawPath.endsWith(currentStep.routePath)) {
+        navigate(targetPath);
       }
     }
-  }, [isTourActive, currentStepIndex, currentStep, location.pathname, navigate]);
+  }, [isTourActive, currentStepIndex, currentStep, location.pathname, navigate, user, resolveTourPath]);
 
   const nextStep = async () => {
     if (currentStepIndex < activeSteps.length - 1) {
@@ -445,7 +477,7 @@ export const TutorialProvider = ({ children }) => {
     setCurrentStepIndex(0);
     setIsTourActive(true);
     if (activeSteps[0] && activeSteps[0].routePath) {
-      navigate(activeSteps[0].routePath);
+      navigate(resolveTourPath(activeSteps[0].routePath));
     }
   };
 

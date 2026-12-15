@@ -101,6 +101,12 @@ export const TutorialOverlay = () => {
   }, [isTourActive, currentStepIndex, currentStep]);
 
   if (!isTourActive || !currentStep) return null;
+  if (typeof window !== 'undefined') {
+    const p = window.location.pathname || '/';
+    if (p === '/login' || p.startsWith('/login/') || p === '/register' || p === '/forgot-password' || p.startsWith('/menu/')) {
+      return null;
+    }
+  }
 
   const isFirstStep = currentStepIndex === 0;
   const isLastStep = currentStepIndex === totalSteps - 1;

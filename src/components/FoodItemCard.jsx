@@ -90,7 +90,7 @@ const FoodItemCard = ({
     if (viewMode === "list") {
         return (
             <div
-                className={`relative flex items-center justify-between p-3 rounded-xl border transition-all duration-200 ${theme.surfaceBg} ${
+                className={`relative flex items-center justify-between p-3 rounded-xl border transition-all duration-200 touch-manipulation select-none ${theme.surfaceBg} ${
                     isEffectivelyDisabled
                         ? "border-slate-200 opacity-60 cursor-not-allowed bg-slate-50"
                         : `border-slate-200/90 hover:border-indigo-500 hover:shadow-md cursor-pointer group`
@@ -363,7 +363,7 @@ const FoodItemCard = ({
     // STANDARD 1-COLUMN CARD VIEW
     return (
         <div
-            className={`relative flex flex-col justify-between h-full w-full rounded-2xl border transition-all duration-200 group ${theme.surfaceBg} ${
+            className={`relative flex flex-col justify-between h-full w-full rounded-2xl border transition-all duration-200 group touch-manipulation select-none ${theme.surfaceBg} ${
                 isEffectivelyDisabled
                     ? "border-slate-200 opacity-60 cursor-not-allowed bg-slate-50"
                     : "border-slate-200/90 hover:border-indigo-500 hover:shadow-lg hover:shadow-indigo-500/10 cursor-pointer"
@@ -387,7 +387,7 @@ const FoodItemCard = ({
                         e.stopPropagation();
                         onOpenQuickView(item);
                     }}
-                    className="absolute top-2 right-2 z-20 w-7 h-7 rounded-lg bg-white border border-slate-200 text-slate-600 opacity-0 group-hover:opacity-100 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition-all shadow-md flex items-center justify-center cursor-pointer"
+                    className="hidden md:flex absolute top-2 right-2 z-20 w-7 h-7 rounded-lg bg-white border border-slate-200 text-slate-600 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition-all shadow-md items-center justify-center cursor-pointer"
                     title="Product Quick View"
                 >
                     <Eye size={13} />

@@ -32,6 +32,51 @@ const getStoredBusinessContext = () => {
   }
 };
 
+const FOOD_BUSINESS_RE = /restaurant|cafe|bakery|hotel|catering|sweet|juice|kitchen|dining|food|tea|coffee/i;
+const HOT_DRINK_RE = /\b(tea|chai|coffee|espresso|latte|cappuccino|americano|mocha|horlicks|boost)\b/i;
+const COLD_DRINK_RE = /\b(juice|shake|milkshake|smoothie|lassi|mojito|mocktail|cocktail|falooda|sarbath|sharbat|lime|lemonade|soda)\b/i;
+const PACKAGED_DRINK_RE = /\b(cola|pepsi|sprite|fanta|7up|mirinda|thums\s*up|maaza|slice|frooti|red\s*bull|water|mineral\s*water)\b/i;
+const BEVERAGE_RE = new RegExp(
+  `${HOT_DRINK_RE.source}|${COLD_DRINK_RE.source}|${PACKAGED_DRINK_RE.source}|\\b(drink|beverage|beer|wine)\\b`,
+  "i"
+);
+
+const FOOD_SPELLING_FIXES = [
+  [/\bpack+ora\b/gi, "pakora"],
+  [/\bpak+oda\b/gi, "pakora"],
+  [/\b(perota|porotta|parota|parotha)\b/gi, "parotta"],
+  [/\b(chapathi|chappathi|chappati)\b/gi, "chapati"],
+  [/\bbiriyani\b/gi, "biryani"],
+  [/\bchiken\b/gi, "chicken"],
+  [/\bfride\b/gi, "fried"],
+  [/\bnoodels\b/gi, "noodles"],
+  [/\bsandwitch\b/gi, "sandwich"],
+  [/\bburgur\b/gi, "burger"],
+  [/\bpiza\b/gi, "pizza"],
+  [/\b(shavarma|shawrma)\b/gi, "shawarma"],
+  [/\b(manchuriyan|manchoorian)\b/gi, "manchurian"],
+  [/\b(kuzhimanthi|mandhi)\b/gi, "mandi"],
+  [/\b(alfam|alfaham)\b/gi, "al faham"],
+  [/\b(sulimani|sulaimani)\b/gi, "sulaimani tea"],
+  [/\b(paneer\s*butter\s*masla)\b/gi, "paneer butter masala"],
+];
+
+const cleanItemNameForSearch = (rawName) => {
+  if (!rawName) return "";
+  let cleaned = String(rawName)
+    .replace(/\[[^\]]*\]/g, " ") // remove bracketed tags like [Veg], [Hot]
+    .replace(/\([^)]*\)/g, " ")  // remove parentheticals like (Half), (500g), (Vizhinjam)
+    .replace(/\b\d+(\.\d+)?\s*(kg|g|gm|gms|ml|l|ltr|pcs|pc|pack|pkt)\b/gi, " ")
+    .replace(/[_|/\\]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  for (const [pattern, replacement] of FOOD_SPELLING_FIXES) {
+    cleaned = cleaned.replace(pattern, replacement);
+  }
+  return cleaned.trim();
+};
+
 export const getBingImage = (nameOrItem, categoryOrOptions = {}, itemTypeOrOptions = {}, extraOptions = {}) => {
   let name = "";
   let category = "";
@@ -78,47 +123,42 @@ export const getBingImage = (nameOrItem, categoryOrOptions = {}, itemTypeOrOptio
     if (!subType) subType = stored.subType;
   }
 
-  const cleanName = String(name || "").trim();
+  const cleanName = cleanItemNameForSearch(name) || String(name || "").trim();
   const cleanCat = cleanLabelTerm(category);
-  const cleanType = opts.literalItemType ? String(itemType || "").trim() : resolveItemTypeKeyword(itemType);
+  const upperType = String(itemType || "").trim().toUpperCase();
+  const isFoodContext =
+    upperType === "MANUFACTURED" ||
+    FOOD_BUSINESS_RE.test(businessType) ||
+    FOOD_BUSINESS_RE.test(subType);
 
-  // Build search query: name, category, subType, businessType, item type, and png
+  // Build a focused search query:
+  // Avoid appending "png", businessType, subType, or broad category labels alongside a clear product name.
+  // For cooked food dishes, appending "recipe" biases Bing thumbnails toward plated food photography
+  // rather than packaging boxes or brand logos.
   const queryParts = [];
-  const hasToken = (term) =>
-    queryParts.some((p) => p.toLowerCase().includes(term.toLowerCase()));
-
   if (cleanName) {
     queryParts.push(cleanName);
-  }
-
-  if (
-    cleanCat &&
-    !IGNORED_CATEGORIES.has(cleanCat.toLowerCase()) &&
-    !hasToken(cleanCat)
-  ) {
+    if (HOT_DRINK_RE.test(cleanName)) {
+      if (!/\b(cup|mug|glass|drink)\b/i.test(cleanName)) {
+        queryParts.push("cup");
+      }
+    } else if (COLD_DRINK_RE.test(cleanName)) {
+      if (!/\b(glass|cup|drink|bottle)\b/i.test(cleanName)) {
+        queryParts.push("glass");
+      }
+    } else if (isFoodContext && !BEVERAGE_RE.test(cleanName) && !/\b(recipe|dish|food|meal)\b/i.test(cleanName)) {
+      queryParts.push("recipe");
+    }
+  } else if (cleanCat && !IGNORED_CATEGORIES.has(cleanCat.toLowerCase())) {
     queryParts.push(cleanCat);
+    if (isFoodContext) queryParts.push("dish");
   }
 
-  if (subType && !hasToken(subType)) {
-    queryParts.push(subType);
-  }
-
-  if (businessType && !hasToken(businessType)) {
-    queryParts.push(businessType);
-  }
-
-  if (cleanType && !hasToken(cleanType)) {
-    queryParts.push(cleanType);
-  }
-
-  // Always append 'png' for clean isolated/transparent visuals
-  queryParts.push("png");
-
-  const queryStr = queryParts.join(" ").trim() || "food dish png";
+  const queryStr = queryParts.join(" ").trim() || "food dish";
   const query = encodeURIComponent(queryStr);
   const w = opts.w || 120;
   const h = opts.h || 120;
-  return `https://tse1.mm.bing.net/th?q=${query}&w=${w}&h=${h}&c=7&o=5&pid=1.7`;
+  return `https://tse1.mm.bing.net/th?q=${query}&w=${w}&h=${h}&c=7&o=5&pid=1.7&rs=1&mkt=en-IN`;
 };
 
 export const DEFAULT_ITEM_IMAGE =

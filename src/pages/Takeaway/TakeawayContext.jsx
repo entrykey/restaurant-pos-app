@@ -46,13 +46,29 @@ const createTab = (id, name, tableId = null) => {
     };
 };
 
+const sanitizeSaleTab = (t) => {
+    if (!t || typeof t !== 'object') return createTab(1);
+    const isDineInLeak = t.takeawayOrder?.orderType === 'DINE_IN';
+    const isTableNameLeak = !t.selectedCustomer && !t.takeawayCustPhone && /^table\s+/i.test(String(t.takeawayCustName || '').trim());
+    if (!isDineInLeak && !isTableNameLeak) return t;
+    return {
+        ...t,
+        tableId: null,
+        isTakeaway: true,
+        takeawayCustName: isTableNameLeak ? "" : (t.takeawayCustName || ""),
+        takeawayOrder: isDineInLeak ? { ...INITIAL_TAB_DATA.takeawayOrder } : t.takeawayOrder,
+    };
+};
+
 const loadPersistedSaleTabs = (scope) => {
     if (!scope) return [createTab(1)];
     try {
         const saved = localStorage.getItem(getTabsStorageKey(scope));
         if (!saved) return [createTab(1)];
         const parsed = JSON.parse(saved);
-        const saleTabs = Array.isArray(parsed) ? parsed.filter((t) => !t.tableId) : [];
+        const saleTabs = Array.isArray(parsed)
+            ? parsed.filter((t) => !t.tableId).map(sanitizeSaleTab)
+            : [];
         return saleTabs.length > 0 ? saleTabs : [createTab(1)];
     } catch {
         return [createTab(1)];
@@ -268,6 +284,7 @@ export const TakeawayProvider = ({ children }) => {
                     updatedAt &&
                     updatedAt > (lastRemoteSyncedAtRef.current || 0) &&
                     updatedAt > (lastLocalEditAtRef.current || 0) &&
+                    (Date.now() - (lastLocalEditAtRef.current || 0)) > 3000 &&
                     Array.isArray(remoteTabs) &&
                     remoteTabs.length > 0
                 ) {
@@ -350,7 +367,7 @@ export const TakeawayProvider = ({ children }) => {
     // Persistence: Sync active takeaway tab state to the tabs array and localStorage & backend
     useEffect(() => {
         if (isResettingRef.current) return;
-        const shouldPersistTabs = !tableId;
+        const shouldPersistTabs = Boolean(!tableId && isTakeaway);
 
         if (!shouldPersistTabs) {
             try {
@@ -623,12 +640,20 @@ export const TakeawayProvider = ({ children }) => {
         setIsTakeaway(true);
         setTableId(null);
 
-        setTakeawayOrder(prev => {
-            const updated = {
-                ...(prev || INITIAL_TAB_DATA.takeawayOrder),
-                orderType: targetType
+        setTabs(prevTabs => {
+            const rawTab = prevTabs.find(t => t.id === activeTabIdRef.current) || prevTabs[0] || createTab(1);
+            const activeTab = sanitizeSaleTab(rawTab);
+            const restoredOrder = {
+                ...(activeTab.takeawayOrder || INITIAL_TAB_DATA.takeawayOrder),
+                orderType: targetType,
             };
-            return updated;
+            setTakeawayOrder(restoredOrder);
+            setTakeawayCustName(activeTab.takeawayCustName || "");
+            setTakeawayCustPhone(activeTab.takeawayCustPhone || "");
+            setSelectedCustomer(activeTab.selectedCustomer || null);
+            setBillDiscount(activeTab.billDiscount || { type: "flat", value: 0 });
+            setLoyaltyDiscount(activeTab.loyaltyDiscount || { points: 0, amount: 0 });
+            return prevTabs;
         });
     }, []);
 
