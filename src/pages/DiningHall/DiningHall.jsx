@@ -11,6 +11,7 @@ import { tableMergeService } from "../../services/api";
 import CommonDialog from "../../components/modals/CommonDialog";
 import { toast } from "react-hot-toast";
 import { useTakeaway } from "../Takeaway/TakeawayContext";
+import { getDefaultSeatPositions, renderTableShape } from "../TableManagement/components/TableVisualPreview";
 
 const DiningHall = ({
   tables: propsTables,
@@ -201,15 +202,88 @@ const DiningHall = ({
         r.status === "CONFIRMED"
     );
 
-    const splitChildrenCount = (allTablesList || []).filter(
-      (ft) => ft.isSplitSeat && String(ft.splitParentTableId?._id || ft.splitParentTableId || '') === String(displayTable.id || displayTable._id)
-    ).length;
-
     const splitParentObj = displayTable.isSplitSeat && displayTable.splitParentTableId
       ? (allTablesList || []).find(
           (ft) => String(ft.id || ft._id) === String(displayTable.splitParentTableId?._id || displayTable.splitParentTableId)
         )
       : null;
+
+    const resolveSplitFamilySeats = (parentObj, childrenList) => {
+      const sortedChildren = [...childrenList].sort((a, b) =>
+        String(a.tableNumber || a.name || '').localeCompare(String(b.tableNumber || b.name || ''))
+      );
+      const parentCap = Number(parentObj?.capacity || 0);
+      const totalCap = parentCap + sortedChildren.reduce((sum, c) => sum + Number(c.capacity || 0), 0);
+      const usedSeats = new Set(
+        sortedChildren.flatMap((c) =>
+          Array.isArray(c.splitSeatNumbers) ? c.splitSeatNumbers.map(Number).filter((n) => !isNaN(n)) : []
+        )
+      );
+
+      const childSeatMap = new Map();
+      let cursor = parentCap + 1;
+      sortedChildren.forEach((child) => {
+        const cid = String(child.id || child._id);
+        const explicit = Array.isArray(child.splitSeatNumbers)
+          ? [...new Set(child.splitSeatNumbers.map(Number).filter((n) => !isNaN(n)))].sort((a, b) => a - b)
+          : [];
+        if (explicit.length > 0) {
+          childSeatMap.set(cid, explicit);
+        } else {
+          const needed = Math.max(1, Number(child.capacity || 1));
+          const assigned = [];
+          while (assigned.length < needed && cursor <= totalCap) {
+            if (!usedSeats.has(cursor)) {
+              assigned.push(cursor);
+              usedSeats.add(cursor);
+            }
+            cursor++;
+          }
+          let fallbackCursor = 1;
+          while (assigned.length < needed && fallbackCursor <= totalCap) {
+            if (!usedSeats.has(fallbackCursor)) {
+              assigned.push(fallbackCursor);
+              usedSeats.add(fallbackCursor);
+            }
+            fallbackCursor++;
+          }
+          childSeatMap.set(cid, assigned.sort((a, b) => a - b));
+        }
+      });
+
+      const allChildSeats = Array.from(usedSeats).sort((a, b) => a - b);
+      const remainingSeats = Array.from({ length: totalCap }, (_, i) => i + 1).filter((n) => !usedSeats.has(n));
+      return { totalCap, childSeatMap, allChildSeats, remainingSeats };
+    };
+
+    const splitChildren = (allTablesList || []).filter(
+      (ft) => ft.isSplitSeat && String(ft.splitParentTableId?._id || ft.splitParentTableId || '') === String(displayTable.id || displayTable._id)
+    );
+    const splitChildrenCount = splitChildren.length;
+
+    let seatNumbers = [];
+    let childSplitSeats = [];
+    let totalOriginalCapacity = Number(displayTable.capacity || 0);
+
+    if (displayTable.isSplitSeat) {
+      const explicitOwn = Array.isArray(displayTable.splitSeatNumbers)
+        ? [...new Set(displayTable.splitSeatNumbers.map(Number).filter((n) => !isNaN(n)))].sort((a, b) => a - b)
+        : [];
+      if (explicitOwn.length > 0) {
+        seatNumbers = explicitOwn;
+      } else if (splitParentObj) {
+        const familyChildren = (allTablesList || []).filter(
+          (ft) => ft.isSplitSeat && String(ft.splitParentTableId?._id || ft.splitParentTableId || '') === String(splitParentObj.id || splitParentObj._id)
+        );
+        const { childSeatMap } = resolveSplitFamilySeats(splitParentObj, familyChildren);
+        seatNumbers = childSeatMap.get(String(displayTable.id || displayTable._id)) || [];
+      }
+    } else if (splitChildrenCount > 0) {
+      const { totalCap, allChildSeats, remainingSeats } = resolveSplitFamilySeats(displayTable, splitChildren);
+      totalOriginalCapacity = totalCap;
+      childSplitSeats = allChildSeats;
+      seatNumbers = remainingSeats.length === Number(displayTable.capacity || 0) ? remainingSeats : [];
+    }
 
     const tableForCard = {
       ...displayTable,
@@ -217,6 +291,9 @@ const DiningHall = ({
       isSelected: selectedTables.includes(displayTable.id),
       splitCount: splitChildrenCount,
       splitParentName: splitParentObj?.tableNumber || splitParentObj?.name || null,
+      seatNumbers,
+      splittedOutSeats: childSplitSeats,
+      totalOriginalCapacity,
     };
 
     return (
@@ -249,7 +326,7 @@ const DiningHall = ({
   const [selectedTables, setSelectedTables] = useState([]);
   const [contextMenu, setContextMenu] = useState(null); // { x, y, table }
   const [splitModalTable, setSplitModalTable] = useState(null);
-  const [splitSeatsCount, setSplitSeatsCount] = useState(1);
+  const [selectedSplitSeats, setSelectedSplitSeats] = useState([1]);
   const [isSplitting, setIsSplitting] = useState(false);
 
   const handleTableContextMenu = (e, table) => {
@@ -323,14 +400,32 @@ const DiningHall = ({
       toast.error("This table only has 1 seat and cannot be split further.");
       return;
     }
+    const availableSeats = Array.isArray(table.seatNumbers) && table.seatNumbers.length === cap
+      ? table.seatNumbers
+      : Array.from({ length: cap }, (_, i) => i + 1);
     setSplitModalTable(table);
-    setSplitSeatsCount(1);
+    setSelectedSplitSeats([availableSeats[0]]);
+  };
+
+  const toggleSplitSeatSelection = (seatNum, maxCap) => {
+    setSelectedSplitSeats((prev) => {
+      if (prev.includes(seatNum)) {
+        if (prev.length <= 1) return prev; // Keep at least 1 seat selected
+        return prev.filter((n) => n !== seatNum);
+      }
+      if (prev.length >= maxCap - 1) {
+        toast.error(`At least 1 seat must remain on ${splitModalTable?.name || 'this table'}.`);
+        return prev;
+      }
+      return [...prev, seatNum].sort((a, b) => a - b);
+    });
   };
 
   const handleConfirmSplit = async () => {
     if (!splitModalTable || isSplitting) return;
     const cap = Number(splitModalTable.capacity || 0);
-    if (splitSeatsCount < 1 || splitSeatsCount >= cap) {
+    const splitCount = selectedSplitSeats.length;
+    if (splitCount < 1 || splitCount >= cap) {
       toast.error(`Select between 1 and ${cap - 1} seats to split.`);
       return;
     }
@@ -339,9 +434,10 @@ const DiningHall = ({
       const targetId = splitModalTable.id || splitModalTable._id;
       const created = await tableMergeService.splitTable({
         tableId: targetId,
-        seats: splitSeatsCount,
+        seats: splitCount,
+        seatNumbers: selectedSplitSeats,
       });
-      toast.success(`Split Table ${created?.tableNumber || ''} (${splitSeatsCount} seat${splitSeatsCount > 1 ? 's' : ''}) created`);
+      toast.success(`Split Table ${created?.tableNumber || ''} (${selectedSplitSeats.map((s) => `S${s}`).join(', ')}) created`);
       setSplitModalTable(null);
       setIsSplitMode(false);
       if (refreshData) await refreshData();
@@ -806,13 +902,29 @@ const DiningHall = ({
       )}
 
       {splitModalTable && (() => {
-        const currentCap = Number(splitModalTable.capacity || 0);
-        const maxSplit = Math.max(1, currentCap - 1);
-        const seatOptions = Array.from({ length: maxSplit }, (_, i) => i + 1);
-        const remainingSeats = currentCap - splitSeatsCount;
+        const currentCap = Math.max(2, Number(splitModalTable.capacity || 0));
+        const allSeatNumbers = Array.isArray(splitModalTable.seatNumbers) && splitModalTable.seatNumbers.length === currentCap
+          ? splitModalTable.seatNumbers
+          : Array.from({ length: currentCap }, (_, i) => i + 1);
+        const totalLayoutSeats = Math.max(
+          currentCap,
+          Number(splitModalTable.totalOriginalCapacity || 0),
+          ...allSeatNumbers
+        );
+        const tableShape = splitModalTable.shape || 'Rectangle';
+        const tableSeating = splitModalTable.seatingType || 'Chair';
+        const defaultSeats = getDefaultSeatPositions(tableShape, tableSeating, totalLayoutSeats);
+        const visualSeats = defaultSeats.map((def, idx) => {
+          const saved = Array.isArray(splitModalTable.seatPositions) ? splitModalTable.seatPositions[idx] : null;
+          return saved && typeof saved.x === 'number' && typeof saved.y === 'number'
+            ? { ...def, x: saved.x, y: saved.y, angle: saved.angle ?? def.angle }
+            : def;
+        });
+        const remainingSeatNums = allSeatNumbers.filter((n) => !selectedSplitSeats.includes(n));
+
         return (
           <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-            <div className={`${theme.surfaceBg} w-full max-w-md rounded-3xl shadow-2xl border ${theme.borderLight} p-6 space-y-5 animate-in zoom-in-95 duration-200`}>
+            <div className={`${theme.surfaceBg} w-full max-w-lg rounded-3xl shadow-2xl border ${theme.borderLight} p-6 space-y-4 animate-in zoom-in-95 duration-200`}>
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <div className="w-11 h-11 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
@@ -823,7 +935,7 @@ const DiningHall = ({
                       Split {splitModalTable.name}
                     </h3>
                     <p className={`text-xs font-bold ${theme.textMuted}`}>
-                      Total available seats: {currentCap}
+                      Tap the seats to move onto a separate split bill ({currentCap} seats total)
                     </p>
                   </div>
                 </div>
@@ -836,36 +948,119 @@ const DiningHall = ({
                 </button>
               </div>
 
-              <div className="space-y-2.5">
-                <label className={`block text-xs font-black uppercase tracking-wider ${theme.textSecondary}`}>
-                  Select Seats For New Split Table
-                </label>
-                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                  {seatOptions.map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => setSplitSeatsCount(n)}
-                      className={`py-2.5 px-3 rounded-xl font-black text-sm border transition-all cursor-pointer ${
-                        splitSeatsCount === n
-                          ? 'bg-amber-600 text-white border-amber-600 shadow-md'
-                          : `${theme.inputBg} ${theme.textPrimary} ${theme.borderLight} hover:border-amber-400`
-                      }`}
-                    >
-                      {n} {n === 1 ? 'Seat' : 'Seats'}
-                    </button>
-                  ))}
+              {/* Interactive BookMyShow-style Seat Selector */}
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
+                <div className="flex items-center justify-between text-[11px] font-bold px-1">
+                  <span className="text-slate-500 uppercase tracking-wider">Select Seats for Split Bill</span>
+                  <div className="flex items-center gap-3">
+                    <span className="inline-flex items-center gap-1 text-slate-600">
+                      <span className="w-2.5 h-2.5 rounded-sm bg-white border border-indigo-500 inline-block" />
+                      Original
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-amber-700">
+                      <span className="w-2.5 h-2.5 rounded-sm bg-amber-500 inline-block" />
+                      New Split
+                    </span>
+                  </div>
+                </div>
+
+                <div className="w-full h-48 rounded-xl bg-white border border-slate-200 overflow-hidden">
+                  <svg viewBox="0 0 280 180" className="w-full h-full select-none">
+                    <defs>
+                      <pattern id="split-seat-grid" width="16" height="16" patternUnits="userSpaceOnUse">
+                        <path d="M 16 0 L 0 0 0 16" fill="none" stroke="#f1f5f9" strokeWidth="0.8" />
+                      </pattern>
+                    </defs>
+                    <rect width="280" height="180" fill="url(#split-seat-grid)" />
+                    {renderTableShape(tableShape, false)}
+                    <text x="140" y="88" textAnchor="middle" fontSize="11.5" fontWeight="900" fill="#0f172a">
+                      {splitModalTable.name}
+                    </text>
+                    <text x="140" y="102" textAnchor="middle" fontSize="9" fontWeight="700" fill="#4f46e5">
+                      {currentCap} seats
+                    </text>
+
+                    {visualSeats.map((pos, idx) => {
+                      const seatNum = idx + 1;
+                      const isAvailable = allSeatNumbers.includes(seatNum);
+                      const isSelected = isAvailable && selectedSplitSeats.includes(seatNum);
+                      return (
+                        <g
+                          key={seatNum}
+                          transform={`translate(${pos.x}, ${pos.y})`}
+                          onClick={() => isAvailable && toggleSplitSeatSelection(seatNum, currentCap)}
+                          style={{ cursor: isAvailable ? 'pointer' : 'not-allowed', opacity: isAvailable ? 1 : 0.35 }}
+                        >
+                          <g transform={`rotate(${pos.angle || 0})`}>
+                            <rect
+                              x="-11"
+                              y="-9"
+                              width="22"
+                              height="18"
+                              rx="5"
+                              fill={isSelected ? '#d97706' : (isAvailable ? '#ffffff' : '#e2e8f0')}
+                              stroke={isSelected ? '#b45309' : (isAvailable ? '#4f46e5' : '#94a3b8')}
+                              strokeWidth="1.75"
+                            />
+                            <rect
+                              x="-9"
+                              y="-12"
+                              width="18"
+                              height="3.5"
+                              rx="1.75"
+                              fill={isSelected ? '#92400e' : (isAvailable ? '#4f46e5' : '#94a3b8')}
+                            />
+                          </g>
+                          <text
+                            y="3.5"
+                            textAnchor="middle"
+                            fontSize="8"
+                            fontWeight="900"
+                            fill={isSelected ? '#ffffff' : (isAvailable ? '#312e81' : '#64748b')}
+                            className="pointer-events-none"
+                          >
+                            S{seatNum}
+                          </text>
+                        </g>
+                      );
+                    })}
+                  </svg>
+                </div>
+
+                {/* Quick Seat Pill Selector fallback (especially useful if >16 seats) */}
+                <div className="flex flex-wrap gap-1.5">
+                  {allSeatNumbers.map((seatNum) => {
+                    const isSelected = selectedSplitSeats.includes(seatNum);
+                    return (
+                      <button
+                        key={seatNum}
+                        type="button"
+                        onClick={() => toggleSplitSeatSelection(seatNum, currentCap)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-black border transition-all cursor-pointer ${
+                          isSelected
+                            ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                            : 'bg-white text-slate-700 border-slate-200 hover:border-amber-400'
+                        }`}
+                      >
+                        S{seatNum}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              <div className={`p-3.5 rounded-2xl border ${theme.borderLight} ${theme.sectionBg} flex items-center justify-between text-xs font-bold`}>
+              <div className={`p-3.5 rounded-2xl border ${theme.borderLight} ${theme.sectionBg} flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-bold`}>
                 <div>
                   <span className={theme.textMuted}>Remaining on {splitModalTable.name}:</span>
-                  <span className={`ml-1.5 font-black ${theme.textHeading}`}>{remainingSeats} {remainingSeats === 1 ? 'seat' : 'seats'}</span>
+                  <span className={`ml-1.5 font-black ${theme.textHeading}`}>
+                    {remainingSeatNums.map((n) => `S${n}`).join(', ')} ({remainingSeatNums.length} {remainingSeatNums.length === 1 ? 'seat' : 'seats'})
+                  </span>
                 </div>
                 <div>
                   <span className={theme.textMuted}>New split:</span>
-                  <span className="ml-1.5 font-black text-amber-600">{splitSeatsCount} {splitSeatsCount === 1 ? 'seat' : 'seats'}</span>
+                  <span className="ml-1.5 font-black text-amber-600">
+                    {selectedSplitSeats.map((n) => `S${n}`).join(', ')} ({selectedSplitSeats.length} {selectedSplitSeats.length === 1 ? 'seat' : 'seats'})
+                  </span>
                 </div>
               </div>
 
@@ -882,7 +1077,7 @@ const DiningHall = ({
                   type="button"
                   onClick={handleConfirmSplit}
                   disabled={isSplitting}
-                  className="px-5 py-2.5 rounded-xl text-sm font-black bg-amber-600 hover:bg-amber-700 text-white shadow-lg flex items-center gap-2 disabled:opacity-50"
+                  className="px-5 py-2.5 rounded-xl text-sm font-black bg-amber-600 hover:bg-amber-700 text-white shadow-lg flex items-center gap-2 disabled:opacity-50 cursor-pointer"
                 >
                   <Scissors size={16} />
                   {isSplitting ? 'Splitting...' : 'Confirm Split'}

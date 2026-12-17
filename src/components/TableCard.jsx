@@ -90,6 +90,11 @@ const TableCard = ({
             </span>
             <span className={`text-[10px] md:text-xs font-bold flex items-center gap-1 ${table.status === 'occupied' ? 'bg-white/20 text-white' : `${theme.sidebarItemHoverBg} ${theme.textSecondary}`} px-2 py-0.5 rounded-full`}>
               <Armchair size={12} /> {table.capacity} {Number(table.capacity) === 1 ? 'Chair' : 'Chairs'}
+              {Array.isArray(table.seatNumbers) && table.seatNumbers.length > 0 && (
+                <span className="font-black">
+                  ({table.seatNumbers.map((n) => `S${n}`).join(', ')})
+                </span>
+              )}
             </span>
             {table.isSplitSeat && (
               <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full border ${

@@ -1016,6 +1016,20 @@ export const itemService = {
             throw error.response ? error.response.data : error;
         }
     },
+    uploadItemImage: async (file, itemId = null) => {
+        try {
+            const formData = new FormData();
+            formData.append('image', file);
+            if (itemId) formData.append('itemId', itemId);
+            const response = await api.post('/items/upload-image', formData, {
+                headers: { 'Content-Type': 'multipart/form-data' },
+            });
+            return response.data;
+        } catch (error) {
+            console.error("Error uploading item image:", error);
+            throw error.response ? error.response.data : error;
+        }
+    },
     getItemDeleteImpact: async (id) => {
         try {
             const response = await api.get(`/items/${id}/delete-impact`);
@@ -1264,6 +1278,33 @@ export const orderService = {
             throw error.response ? error.response.data : error;
         }
     }
+};
+
+export const printStationService = {
+    getStations: async (params = {}) => {
+        const response = await api.get('/print/stations', { params });
+        return response.data;
+    },
+    createStation: async (payload) => {
+        const response = await api.post('/print/stations', payload);
+        return response.data;
+    },
+    updateStation: async (id, payload) => {
+        const response = await api.put(`/print/stations/${id}`, payload);
+        return response.data;
+    },
+    deleteStation: async (id) => {
+        const response = await api.delete(`/print/stations/${id}`);
+        return response.data;
+    },
+    testStation: async (id) => {
+        const response = await api.post(`/print/stations/${id}/test`);
+        return response.data;
+    },
+    routeCategoryKot: async (payload) => {
+        const response = await api.post('/print/kot', payload);
+        return response.data;
+    },
 };
 
 export const tableMergeService = {

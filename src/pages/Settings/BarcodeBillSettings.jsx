@@ -1,14 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Printer, Save, RefreshCw, Barcode, FileText, ShoppingCart, MapPin,
-    Wifi, Zap, CheckCircle2, Server, Usb, Info, Bluetooth, Network, Scissors, Cpu
+    Wifi, Zap, CheckCircle2, Server, Usb, Info, Bluetooth, Network, Scissors, Cpu, Plus, Edit3, Trash2
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { useApp } from '../../context/AppContext';
-import { settingService, api } from '../../services/api';
+import { settingService, api, printStationService, categoryService } from '../../services/api';
 import CommonSelect from '../../components/ui/CommonSelect';
 import toast from 'react-hot-toast';
 import PrintSettingsPreview from './PrintSettingsPreview';
+import PrintStationModal from './PrintStationModal';
 import {
     printTestBarcodeLabel,
     printTestSaleBill,
@@ -155,6 +156,14 @@ const BarcodeBillSettings = ({ currentUser, hasPermission, hasPermissionFor }) =
     const [lanModalTargetPrinter, setLanModalTargetPrinter] = useState(null);
     const [isTestingLanPrint, setIsTestingLanPrint] = useState(false);
 
+    // Category-Wise Print Stations State
+    const [printStations, setPrintStations] = useState([]);
+    const [stationCategories, setStationCategories] = useState([]);
+    const [isStationModalOpen, setIsStationModalOpen] = useState(false);
+    const [editingStation, setEditingStation] = useState(null);
+    const [isSavingStation, setIsSavingStation] = useState(false);
+    const [testingStationId, setTestingStationId] = useState(null);
+
     const activeBranch = useMemo(
         () => branches.find((b) => String(b._id || b.id) === String(activeBranchId)),
         [branches, activeBranchId]
@@ -178,6 +187,83 @@ const BarcodeBillSettings = ({ currentUser, hasPermission, hasPermissionFor }) =
             })),
         ];
     }, [installedPrinters]);
+
+    const loadPrintStations = useCallback(async () => {
+        if (!canSendKot || !activeResolvedShopId || !activeResolvedBranchId) return;
+        try {
+            const [stationsRes, catsRes] = await Promise.allSettled([
+                printStationService.getStations({ shopId: activeResolvedShopId, branchId: activeResolvedBranchId }),
+                categoryService.getCategories({ shopId: activeResolvedShopId }),
+            ]);
+            if (stationsRes.status === 'fulfilled') {
+                setPrintStations(Array.isArray(stationsRes.value) ? stationsRes.value : []);
+            }
+            if (catsRes.status === 'fulfilled') {
+                setStationCategories(Array.isArray(catsRes.value) ? catsRes.value : []);
+            }
+        } catch (err) {
+            console.warn('Failed to load print stations:', err);
+        }
+    }, [canSendKot, activeResolvedShopId, activeResolvedBranchId]);
+
+    useEffect(() => {
+        loadPrintStations();
+    }, [loadPrintStations]);
+
+    const handleSaveStation = async (payload) => {
+        setIsSavingStation(true);
+        try {
+            if (editingStation?._id) {
+                await printStationService.updateStation(editingStation._id, {
+                    ...payload,
+                    shopId: activeResolvedShopId,
+                    branchId: activeResolvedBranchId,
+                });
+                toast.success('Print station updated');
+            } else {
+                await printStationService.createStation({
+                    ...payload,
+                    shopId: activeResolvedShopId,
+                    branchId: activeResolvedBranchId,
+                });
+                toast.success('Print station created');
+            }
+            setIsStationModalOpen(false);
+            setEditingStation(null);
+            await loadPrintStations();
+        } catch (err) {
+            toast.error(err?.response?.data?.message || err?.message || 'Failed to save print station');
+        } finally {
+            setIsSavingStation(false);
+        }
+    };
+
+    const handleDeleteStation = async (station) => {
+        try {
+            await printStationService.deleteStation(station._id);
+            toast.success(`Removed ${station.name}`);
+            await loadPrintStations();
+        } catch (err) {
+            toast.error(err?.response?.data?.message || err?.message || 'Failed to delete print station');
+        }
+    };
+
+    const handleTestStation = async (station) => {
+        setTestingStationId(station._id);
+        const toastId = toast.loading(`Sending test KOT to ${station.name}...`);
+        try {
+            const res = await printStationService.testStation(station._id);
+            if (res?.printed || res?.status === 'COMPLETED') {
+                toast.success(res.message || `Printed on ${station.name}!`, { id: toastId });
+            } else {
+                toast(res?.message || `Queued test KOT for ${station.name}`, { id: toastId, icon: '⏳' });
+            }
+        } catch (err) {
+            toast.error(err?.response?.data?.message || err?.message || 'Test print failed', { id: toastId });
+        } finally {
+            setTestingStationId(null);
+        }
+    };
 
     const handleLanModalTestPrint = async () => {
         const target = lanModalTargetPrinter || hardwareSettings.kitchenPrinter || hardwareSettings.cashierPrinter;
@@ -1090,8 +1176,8 @@ const BarcodeBillSettings = ({ currentUser, hasPermission, hasPermissionFor }) =
                             </div>
                         </div>
 
-                        {/* 2. Kitchen KOT Thermal Printer (Visible only to users with Send KOT permission) */}
-                        {canSendKot && (
+                        {/* 2. Kitchen KOT Thermal Printer (Shown only in Single Kitchen Printer mode) */}
+                        {canSendKot && (hardwareSettings.kotPrintingMode || 'single') === 'single' && (
                             <div className={`p-6 rounded-3xl border ${theme.borderLight} ${theme.surfaceBg} space-y-5 shadow-sm relative overflow-hidden`}>
                                 <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-slate-800">
                                     <div className="flex items-center gap-3">
@@ -1396,6 +1482,166 @@ const BarcodeBillSettings = ({ currentUser, hasPermission, hasPermissionFor }) =
                         </div>
                     </div>
 
+                    {/* Category-Wise Print Stations & KOT Printing Mode */}
+                    {canSendKot && (
+                        <div className={`p-6 rounded-3xl border ${theme.borderLight} ${theme.surfaceBg} space-y-5 shadow-sm`}>
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-gray-100 dark:border-slate-800">
+                                <div>
+                                    <h5 className={`text-base font-black ${theme.textHeading}`}>
+                                        Print Stations &amp; Category-Wise KOT
+                                    </h5>
+                                    <p className={`text-xs ${theme.textMuted}`}>
+                                        Route KOT items automatically to different kitchen/counter printers by item category
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setEditingStation(null);
+                                        setIsStationModalOpen(true);
+                                    }}
+                                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black flex items-center gap-1.5 shadow-sm cursor-pointer shrink-0 self-start sm:self-auto"
+                                >
+                                    <Plus size={14} />
+                                    <span>Add Station</span>
+                                </button>
+                            </div>
+
+                            {/* KOT Printing Mode */}
+                            <div>
+                                <label className={`text-[10px] font-black uppercase tracking-widest ${theme.textMuted} block mb-2`}>
+                                    KOT Printing Mode
+                                </label>
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                    {[
+                                        {
+                                            key: 'single',
+                                            title: 'Single Kitchen Printer',
+                                            desc: 'All KOT items print on the single Kitchen KOT printer above.',
+                                        },
+                                        {
+                                            key: 'category',
+                                            title: 'Category-Wise Printing',
+                                            desc: 'Split KOT items across assigned Print Stations by category.',
+                                        },
+                                        {
+                                            key: 'category_master',
+                                            title: 'Category-Wise + Master KOT',
+                                            desc: 'Print station tickets plus one complete KOT at the default station.',
+                                        },
+                                    ].map((mode) => {
+                                        const active = (hardwareSettings.kotPrintingMode || 'single') === mode.key;
+                                        return (
+                                            <button
+                                                key={mode.key}
+                                                type="button"
+                                                onClick={() =>
+                                                    setHardwareSettings((p) => ({ ...p, kotPrintingMode: mode.key }))
+                                                }
+                                                className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
+                                                    active
+                                                        ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/40 ring-1 ring-indigo-500/20'
+                                                        : `${theme.borderLight} hover:border-indigo-400`
+                                                }`}
+                                            >
+                                                <p className={`text-xs font-black ${active ? 'text-indigo-700 dark:text-indigo-300' : theme.textHeading}`}>
+                                                    {mode.title}
+                                                </p>
+                                                <p className={`text-[11px] mt-1 ${theme.textMuted}`}>{mode.desc}</p>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {/* Stations List (Shown only in Category-Wise modes) */}
+                            {(hardwareSettings.kotPrintingMode || 'single') !== 'single' && (
+                                printStations.length === 0 ? (
+                                    <div className={`p-5 rounded-2xl border border-dashed ${theme.borderLight} text-center text-xs ${theme.textMuted}`}>
+                                        No print stations added for this branch yet. Click <strong>Add Station</strong> to map categories to printers.
+                                    </div>
+                                ) : (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                                        {printStations.map((st) => (
+                                            <div
+                                                key={st._id}
+                                                className={`p-4 rounded-2xl border ${st.isActive === false ? 'opacity-60' : ''} ${theme.borderLight} ${theme.pageBg} space-y-3`}
+                                            >
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <div className="min-w-0">
+                                                        <div className="flex items-center gap-2 flex-wrap">
+                                                            <h6 className={`text-sm font-black ${theme.textHeading} truncate`}>{st.name}</h6>
+                                                            {st.isDefault && (
+                                                                <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300 text-[10px] font-black uppercase">
+                                                                    Default KOT
+                                                                </span>
+                                                            )}
+                                                            {st.isActive === false && (
+                                                                <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 text-[10px] font-black uppercase">
+                                                                    Disabled
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <p className={`text-[11px] font-bold ${theme.textMuted} mt-0.5`}>
+                                                            {String(st.connectionType || 'lan').toUpperCase()} • {st.connectionType === 'usb' ? (st.printerName || 'USB Printer') : `${st.printerIp || 'No IP'}:${st.printerPort || 9100}`} • {st.paperWidthMm || 80}mm
+                                                        </p>
+                                                    </div>
+                                                    <div className="flex items-center gap-1 shrink-0">
+                                                        <button
+                                                            type="button"
+                                                            disabled={testingStationId === st._id}
+                                                            onClick={() => handleTestStation(st)}
+                                                            className={`px-2.5 py-1.5 rounded-xl border ${theme.borderLight} ${theme.surfaceBg} hover:border-indigo-400 text-[11px] font-bold ${theme.textPrimary} cursor-pointer disabled:opacity-50`}
+                                                            title="Send test print"
+                                                        >
+                                                            {testingStationId === st._id ? 'Testing...' : 'Test'}
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setEditingStation(st);
+                                                                setIsStationModalOpen(true);
+                                                            }}
+                                                            className={`p-1.5 rounded-xl border ${theme.borderLight} ${theme.surfaceBg} hover:border-indigo-400 ${theme.textMuted} hover:text-indigo-600 cursor-pointer`}
+                                                            title="Edit station"
+                                                        >
+                                                            <Edit3 size={13} />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleDeleteStation(st)}
+                                                            className={`p-1.5 rounded-xl border ${theme.borderLight} ${theme.surfaceBg} hover:border-red-400 ${theme.textMuted} hover:text-red-600 cursor-pointer`}
+                                                            title="Delete station"
+                                                        >
+                                                            <Trash2 size={13} />
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                <div className="flex flex-wrap gap-1.5">
+                                                    {Array.isArray(st.categoryIds) && st.categoryIds.length > 0 ? (
+                                                        st.categoryIds.map((cat) => (
+                                                            <span
+                                                                key={cat._id || cat}
+                                                                className="px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold"
+                                                            >
+                                                                {cat.name || 'Category'}
+                                                            </span>
+                                                        ))
+                                                    ) : (
+                                                        <span className={`text-[11px] italic ${theme.textMuted}`}>
+                                                            {st.isDefault ? 'Handles all unassigned categories' : 'No categories assigned'}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )
+                            )}
+                        </div>
+                    )}
+
                     {/* Counter PC Print Station info & Status (Zero Local URLs) */}
                     <div className={`p-5 rounded-3xl border ${bridgeStatus.online ? 'border-emerald-200 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-950/20' : theme.borderLight} ${theme.surfaceBg} flex flex-col md:flex-row items-start md:items-center justify-between gap-4 text-xs font-medium`}>
                         <div className="flex items-center gap-3.5">
@@ -1425,8 +1671,18 @@ const BarcodeBillSettings = ({ currentUser, hasPermission, hasPermissionFor }) =
                             </div>
                         </div>
 
-                        {/* Shop ID info for Multi-Shop Setup & Recheck button */}
-                        <div className="flex items-center gap-2.5 w-full md:w-auto shrink-0">
+                        {/* Shop ID info for Multi-Shop Setup, Download & Recheck button */}
+                        <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => setIsLanModalOpen(true)}
+                                className="px-3.5 py-2 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+                                title="Download & Setup FilePe Print Station (.exe)"
+                            >
+                                <Download size={13} />
+                                <span>Download Print Station</span>
+                            </button>
+
                             <button
                                 type="button"
                                 onClick={() => checkBridgeStatus(true)}
@@ -1459,6 +1715,22 @@ const BarcodeBillSettings = ({ currentUser, hasPermission, hasPermissionFor }) =
                 onSendTestPrint={handleLanModalTestPrint}
                 isTestingPrint={isTestingLanPrint}
                 onRefreshStatus={checkBridgeStatus}
+            />
+
+            {/* Print Station Add / Edit Modal */}
+            <PrintStationModal
+                isOpen={isStationModalOpen}
+                onClose={() => {
+                    if (!isSavingStation) {
+                        setIsStationModalOpen(false);
+                        setEditingStation(null);
+                    }
+                }}
+                theme={theme}
+                station={editingStation}
+                categories={stationCategories}
+                onSave={handleSaveStation}
+                isSaving={isSavingStation}
             />
         </div>
     );

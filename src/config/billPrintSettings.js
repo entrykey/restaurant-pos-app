@@ -141,6 +141,7 @@ export const areBillPrintSettingsEqual = (a, b) =>
 export const DEFAULT_HARDWARE_PRINTER_SETTINGS = {
     connectionType: 'usb', // 'usb' | 'lan' | 'wifi' | 'bluetooth'
     printMode: 'silent', // 'silent' (zero-dialog automatic printing) | 'browser' (print preview dialog)
+    kotPrintingMode: 'single', // 'single' | 'category' | 'category_master'
     bridgeUrl: 'http://127.0.0.1:3001',
     cashierPrinter: {
         enabled: true,
@@ -180,6 +181,7 @@ export const mergeHardwarePrinterSettings = (saved) => {
     return {
         connectionType: saved.connectionType || DEFAULT_HARDWARE_PRINTER_SETTINGS.connectionType,
         printMode: saved.printMode || DEFAULT_HARDWARE_PRINTER_SETTINGS.printMode,
+        kotPrintingMode: saved.kotPrintingMode || DEFAULT_HARDWARE_PRINTER_SETTINGS.kotPrintingMode,
         bridgeUrl: saved.bridgeUrl || DEFAULT_HARDWARE_PRINTER_SETTINGS.bridgeUrl,
         cashierPrinter: {
             ...DEFAULT_HARDWARE_PRINTER_SETTINGS.cashierPrinter,

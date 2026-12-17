@@ -8,6 +8,7 @@ import { ACTIONS } from "./actions";
 export const ROUTE_ACCESS = Object.freeze({
   DASHBOARD: { module: MODULES.DASHBOARD },
   DINING: { module: MODULES.POS, action: 'pos.dining' },
+  DINING_ORDERS: { module: MODULES.DINING_ORDERS, action: ACTIONS.DINING_ORDERS_VIEW },
   TAKEAWAY: { module: MODULES.POS, action: 'POS.DINING.TAKEAWAY' },
   DIRECT_SALE: { module: MODULES.POS, action: 'pos.direct_sale' },
   WHOLESALE: { module: MODULES.POS, action: 'pos.wholesale' },
@@ -50,6 +51,7 @@ export const ROUTE_ACCESS = Object.freeze({
 export const ROUTE_KEYS_ORDER = [
   'DASHBOARD',
   'DINING',
+  'DINING_ORDERS',
   'TAKEAWAY',
   'DIRECT_SALE',
   'WHOLESALE',
@@ -94,6 +96,7 @@ export const ROUTE_KEY_TO_PATH = Object.freeze({
   MYLEAVES: "/my-leaves",
   MYSALARY: "/my-salary",
   DINING: "/dininghall",
+  DINING_ORDERS: "/dining-orders",
   TAKEAWAY: "/takeaway",
   DIRECT_SALE: "/takeaway",
   WHOLESALE: "/wholesale",

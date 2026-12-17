@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { DEFAULT_CARTOON_AVATAR } from "../constants/cartoonAvatars";
 import { UserCheck, Clock, Wifi, WifiOff, Menu, Building2, MapPin, Bell, Info, AlertTriangle, ChevronRight, ChevronDown, X, SlidersHorizontal, Volume2, VolumeX, User, LogOut, HelpCircle, QrCode, Download, Copy } from "lucide-react";
@@ -46,37 +46,19 @@ const Navbar = ({
     const [isProfileDropdownOpen, setIsProfileDropdownOpen] = useState(false);
     const [isTrialPopoverOpen, setIsTrialPopoverOpen] = useState(false);
     const [soundOn, setSoundOn] = useState(() => isSoundEnabled());
-    const navigate = useNavigate();
-    const location = useLocation();
     const [isMenuQrOpen, setIsMenuQrOpen] = useState(false);
     const menuQrRef = useRef(null);
-    const resolvedShopId =
-        currentShopId ||
-        currentUser?.shopId ||
-        currentUser?.shop_id ||
-        (typeof window !== "undefined"
-            ? (localStorage.getItem("pos_shopId") || localStorage.getItem("pos_organizationId") || "")
-            : "");
-    const menuQrUrl =
-        resolvedShopId && !currentUser?.isSuperAdmin && typeof window !== "undefined"
-            ? `${window.location.origin}/menu/${resolvedShopId}${activeBranchId ? `?branchId=${encodeURIComponent(activeBranchId)}` : ""}`
-            : "";
+    const navigate = useNavigate();
 
-    useEffect(() => {
-        const handleOpenMenuQr = () => {
-            if (menuQrUrl) {
-                setIsMenuQrOpen(true);
-            }
-        };
-        window.addEventListener("open-menu-qr-modal", handleOpenMenuQr);
-        return () => window.removeEventListener("open-menu-qr-modal", handleOpenMenuQr);
-    }, [menuQrUrl]);
+    const menuQrUrl = currentShopId && typeof window !== "undefined"
+        ? `${window.location.origin}/menu/${currentShopId}${activeBranchId ? `?branchId=${encodeURIComponent(activeBranchId)}` : ""}`
+        : "";
 
     const handleDownloadMenuQr = () => {
         const qrCanvas = menuQrRef.current?.querySelector("canvas");
         if (!qrCanvas) return;
         const padding = 32;
-        const headerHeight = 56;
+        const headerHeight = 68;
         const footerHeight = 40;
         const size = qrCanvas.width;
         const outCanvas = document.createElement("canvas");
@@ -86,25 +68,24 @@ const Navbar = ({
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, outCanvas.width, outCanvas.height);
 
-        const shopTitle = shopName || organization?.businessName || organization?.name || "Digital Menu";
+        const shopTitle = organization?.businessName || organization?.name || shopName || "Digital Menu";
         ctx.fillStyle = "#0f172a";
         ctx.font = "bold 20px sans-serif";
         ctx.textAlign = "center";
         ctx.fillText(shopTitle, outCanvas.width / 2, padding + 22);
 
         ctx.fillStyle = "#4f46e5";
-        ctx.font = "bold 12px sans-serif";
-        ctx.fillText("SCAN FOR MENU", outCanvas.width / 2, padding + 44);
+        ctx.font = "bold 13px sans-serif";
+        ctx.fillText("SCAN TO VIEW MENU & ORDER", outCanvas.width / 2, padding + 46);
 
         ctx.drawImage(qrCanvas, padding, padding + headerHeight);
 
         ctx.fillStyle = "#64748b";
-        ctx.font = "11px sans-serif";
-        ctx.fillText("Point your phone camera at the QR code", outCanvas.width / 2, padding + headerHeight + size + 24);
+        ctx.font = "12px sans-serif";
+        ctx.fillText("Powered by FilePe", outCanvas.width / 2, padding + headerHeight + size + 26);
 
         const link = document.createElement("a");
-        const safeName = String(shopTitle).trim().toLowerCase().replace(/[^a-z0-9]+/g, "-") || "shop";
-        link.download = `${safeName}-menu-qr.png`;
+        link.download = `${String(shopTitle).replace(/[^a-z0-9]/gi, "_").toLowerCase()}_menu_qr.png`;
         link.href = outCanvas.toDataURL("image/png");
         link.click();
     };
@@ -408,16 +389,16 @@ const Navbar = ({
                         )}
                     </div>
 
-                    {/* Download Menu QR (shown for all users in their shop) */}
-                    {Boolean(menuQrUrl) && (
+                    {/* Navbar General Menu QR Button */}
+                    {currentShopId && !currentUser?.isSuperAdmin && (
                         <button
                             type="button"
                             onClick={() => setIsMenuQrOpen(true)}
-                            className="flex items-center gap-1.5 px-2.5 sm:px-3 h-9 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-xs transition-all cursor-pointer active:scale-95 shrink-0"
-                            title="Download customer menu QR code"
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95 shrink-0"
+                            title="Show & Download Digital Menu QR"
                         >
                             <QrCode size={15} />
-                            <span className="hidden lg:inline">Menu QR</span>
+                            <span className="hidden sm:inline">Menu QR</span>
                         </button>
                     )}
 
@@ -666,10 +647,10 @@ const Navbar = ({
                 onSave={onBusinessTypeChange}
             />
 
-            {/* Customer Menu QR Modal */}
+            {/* General Menu QR Modal */}
             {isMenuQrOpen && Boolean(menuQrUrl) && (
                 <div
-                    className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+                    className="fixed inset-0 z-[150] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
                     onClick={() => setIsMenuQrOpen(false)}
                 >
                     <div
@@ -678,9 +659,9 @@ const Navbar = ({
                     >
                         <div className="flex items-center justify-between">
                             <div>
-                                <h3 className={`text-lg font-black ${theme.textHeading}`}>Customer Menu QR</h3>
+                                <h3 className={`text-lg font-black ${theme.textHeading}`}>Digital Menu QR</h3>
                                 <p className={`text-xs font-semibold ${theme.textMuted}`}>
-                                    Read-only menu for customers
+                                    General menu QR (not tied to a table)
                                 </p>
                             </div>
                             <button
@@ -699,8 +680,8 @@ const Navbar = ({
                                 level="H"
                                 includeMargin={false}
                             />
-                            <span className="text-[11px] font-bold text-slate-500 text-center break-all">
-                                {shopName || organization?.businessName || organization?.name || "Digital Menu"}
+                            <span className="text-xs font-black text-indigo-700 text-center">
+                                {organization?.businessName || organization?.name || shopName || "Digital Menu"}
                             </span>
                         </div>
 
@@ -717,7 +698,7 @@ const Navbar = ({
                                 type="button"
                                 onClick={() => {
                                     navigator.clipboard?.writeText(menuQrUrl);
-                                    toast.success("Menu link copied");
+                                    toast.success("Menu QR link copied");
                                 }}
                                 className={`py-2.5 px-4 rounded-xl border ${theme.borderLight} ${theme.textPrimary} text-xs font-black flex items-center justify-center gap-1.5 hover:border-indigo-400 cursor-pointer`}
                             >

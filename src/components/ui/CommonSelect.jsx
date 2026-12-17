@@ -21,7 +21,8 @@ const CommonSelect = ({
     triggerClassName = "",
     icon: Icon,
     size = "md",
-    searchable
+    searchable,
+    multiple = false
 }) => {
     const { theme } = useTheme();
     const [isOpen, setIsOpen] = useState(false);
@@ -41,14 +42,33 @@ const CommonSelect = ({
         return labelText?.toString().toLowerCase().includes(searchTerm.toLowerCase());
     });
 
-    const selectedOption = options.find(opt => {
-        const optVal = typeof opt === 'object' && opt !== null ? opt[valueKey] : opt;
-        return String(optVal) === String(value);
-    });
+    const selectedValues = multiple
+        ? (Array.isArray(value) ? value.map(String) : [])
+        : [];
 
-    const rawDisplay = selectedOption
-        ? (typeof selectedOption === 'object' && selectedOption !== null ? selectedOption[labelKey] : selectedOption)
-        : "";
+    const selectedOption = !multiple
+        ? options.find(opt => {
+            const optVal = typeof opt === 'object' && opt !== null ? opt[valueKey] : opt;
+            return String(optVal) === String(value);
+        })
+        : null;
+
+    const selectedMultiLabels = multiple
+        ? options
+            .filter(opt => {
+                const optVal = typeof opt === 'object' && opt !== null ? opt[valueKey] : opt;
+                return selectedValues.includes(String(optVal));
+            })
+            .map(opt => (typeof opt === 'object' && opt !== null ? opt[labelKey] : String(opt)))
+        : [];
+
+    const rawDisplay = multiple
+        ? (selectedMultiLabels.length <= 2
+            ? selectedMultiLabels.join(', ')
+            : `${selectedMultiLabels.slice(0, 2).join(', ')} +${selectedMultiLabels.length - 2} more`)
+        : (selectedOption
+            ? (typeof selectedOption === 'object' && selectedOption !== null ? selectedOption[labelKey] : selectedOption)
+            : "");
     const displayValue = rawDisplay !== null && rawDisplay !== undefined ? String(rawDisplay) : "";
 
     useEffect(() => {
@@ -108,6 +128,16 @@ const CommonSelect = ({
     const handleSelect = (opt) => {
         if (!opt || disabled || (typeof opt === 'object' && opt.disabled)) return;
         const val = typeof opt === 'object' && opt !== null ? opt[valueKey] : opt;
+        if (multiple) {
+            const valStr = String(val);
+            const nextValues = selectedValues.includes(valStr)
+                ? selectedValues.filter(v => v !== valStr)
+                : [...selectedValues, valStr];
+            if (onChange) {
+                onChange(nextValues, opt);
+            }
+            return;
+        }
         if (onChange) {
             onChange(val, opt);
         }
@@ -236,7 +266,9 @@ const CommonSelect = ({
                             filteredOptions.map((opt, idx) => {
                                 const optVal = typeof opt === 'object' && opt !== null ? opt[valueKey] : opt;
                                 const optLabel = typeof opt === 'object' && opt !== null ? opt[labelKey] : String(opt);
-                                const isSelected = String(optVal) === String(value);
+                                const isSelected = multiple
+                                    ? selectedValues.includes(String(optVal))
+                                    : String(optVal) === String(value);
                                 const isActive = idx === activeIndex;
 
                                 return (
