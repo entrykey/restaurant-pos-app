@@ -7,18 +7,74 @@ import { useAuth } from '../../../context/AuthContext';
 import { useApp } from '../../../context/AppContext';
 import { usePermission } from '../../../auth/usePermission';
 import { MODULES } from '../../../constants/modules';
-import { Edit2, Trash2, ChevronDown, Plus, Users, LayoutDashboard, Monitor, MonitorOff, TableProperties, CheckCircle2 } from 'lucide-react';
+import { Edit2, Trash2, ChevronDown, Plus, Users, LayoutDashboard, Monitor, MonitorOff, TableProperties, CheckCircle2, QrCode, Download, Copy, X } from 'lucide-react';
+import { QRCodeCanvas } from 'qrcode.react';
 import { toast } from 'react-hot-toast';
 import ExportSelectToolbar from '../../../components/ExportSelectToolbar';
 
 const DiningCategoryList = ({ triggerCreate, onResetCreate }) => {
     const { theme } = useTheme();
     const { user } = useAuth();
-    const { activeBranchId, currentShopId } = useApp();
+    const { activeBranchId, currentShopId, organization } = useApp();
     const branchId = activeBranchId;
     const shopId = currentShopId || user?.shop_id;
     const reservationsService = reservationService;
     const { can } = usePermission();
+    const hasQrPermission = !user?.isSuperAdmin && can(MODULES.POS, 'pos.dining');
+    const [qrTable, setQrTable] = useState(null);
+    const tableQrRef = useRef(null);
+
+    const tableQrUrl = qrTable && shopId && typeof window !== 'undefined'
+        ? (() => {
+            const params = new URLSearchParams();
+            const bId = qrTable.branchId || branchId;
+            if (bId) params.set('branchId', String(bId));
+            params.set('tableId', String(qrTable._id));
+            if (qrTable.tableNumber) params.set('tableNumber', String(qrTable.tableNumber));
+            return `${window.location.origin}/menu/${shopId}?${params.toString()}`;
+        })()
+        : '';
+
+    const handleDownloadTableQr = () => {
+        const qrCanvas = tableQrRef.current?.querySelector('canvas');
+        if (!qrCanvas || !qrTable) return;
+        const padding = 32;
+        const headerHeight = 76;
+        const footerHeight = 40;
+        const size = qrCanvas.width;
+        const outCanvas = document.createElement('canvas');
+        outCanvas.width = size + padding * 2;
+        outCanvas.height = size + padding * 2 + headerHeight + footerHeight;
+        const ctx = outCanvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+
+        const shopTitle = organization?.businessName || organization?.name || 'Digital Menu';
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 20px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(shopTitle, outCanvas.width / 2, padding + 22);
+
+        ctx.fillStyle = '#4f46e5';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.fillText(`TABLE: ${qrTable.tableNumber}`, outCanvas.width / 2, padding + 46);
+        ctx.fillStyle = '#475569';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText('SCAN TO ORDER', outCanvas.width / 2, padding + 64);
+
+        ctx.drawImage(qrCanvas, padding, padding + headerHeight);
+
+        ctx.fillStyle = '#64748b';
+        ctx.font = '11px sans-serif';
+        ctx.fillText('Point your phone camera at the QR code', outCanvas.width / 2, padding + headerHeight + size + 24);
+
+        const link = document.createElement('a');
+        const safeShop = String(shopTitle).trim().toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'shop';
+        const safeTable = String(qrTable.tableNumber || 'table').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        link.download = `${safeShop}-${safeTable}-qr.png`;
+        link.href = outCanvas.toDataURL('image/png');
+        link.click();
+    };
     
     const [categories, setCategories] = useState([]);
     const [tables, setTables] = useState([]);
@@ -405,6 +461,16 @@ const DiningCategoryList = ({ triggerCreate, onResetCreate }) => {
                                                             <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-lg border ${table.status === 'OCCUPIED' ? 'bg-red-50 text-red-600 border-red-200 dark:bg-red-900/30 dark:text-red-300 dark:border-red-800' : table.status === 'RESERVED' ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-800' : 'bg-emerald-50 text-emerald-600 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-800'}`}>
                                                                 {table.status || 'AVAILABLE'}
                                                             </span>
+                                                            {hasQrPermission && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setQrTable(table)}
+                                                                    className={`p-1.5 rounded-lg ${theme.textMuted} hover:text-indigo-600 transition-colors cursor-pointer`}
+                                                                    title={`Download QR for ${table.tableNumber}`}
+                                                                >
+                                                                    <QrCode size={13} />
+                                                                </button>
+                                                            )}
                                                             {hasTableEdit && (
                                                                 <button onClick={() => handleEditTable(table)} className={`p-1.5 rounded-lg ${theme.textMuted} hover:text-indigo-600 transition-colors`}>
                                                                     <Edit2 size={12} />
@@ -579,6 +645,16 @@ const DiningCategoryList = ({ triggerCreate, onResetCreate }) => {
                                                                             </span>
                                                                             
                                                                             <div className="flex items-center gap-1">
+                                                                                {hasQrPermission && (
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        onClick={() => setQrTable(table)}
+                                                                                        className="p-2 rounded-lg hover:bg-indigo-50 text-gray-400 hover:text-indigo-600 transition-colors cursor-pointer"
+                                                                                        title={`Download QR for ${table.tableNumber}`}
+                                                                                    >
+                                                                                        <QrCode size={15} />
+                                                                                    </button>
+                                                                                )}
                                                                                 {hasTableEdit && (
                                                                                     <button
                                                                                         onClick={() => handleEditTable(table)}
@@ -685,6 +761,72 @@ const DiningCategoryList = ({ triggerCreate, onResetCreate }) => {
                 branchId={branchId}
                 initialCategoryId={activeCategoryIdForTable}
             />
+
+            {/* Per-Table QR Modal (gated by Dining Hall permission) */}
+            {qrTable && Boolean(tableQrUrl) && (
+                <div
+                    className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+                    onClick={() => setQrTable(null)}
+                >
+                    <div
+                        className={`${theme.surfaceBg} border ${theme.borderLight} rounded-3xl shadow-2xl w-full max-w-sm p-6 space-y-4`}
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between">
+                            <div>
+                                <h3 className={`text-lg font-black ${theme.textHeading}`}>Table {qrTable.tableNumber} QR</h3>
+                                <p className={`text-xs font-semibold ${theme.textMuted}`}>
+                                    Customers scan to order directly for this table
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setQrTable(null)}
+                                className={`p-2 rounded-full ${theme.pageBg} ${theme.textMuted} hover:text-red-500 cursor-pointer`}
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        <div ref={tableQrRef} className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-col items-center justify-center gap-2">
+                            <QRCodeCanvas
+                                value={tableQrUrl}
+                                size={210}
+                                level="H"
+                                includeMargin={false}
+                            />
+                            <span className="px-3 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-xs font-black">
+                                Table: {qrTable.tableNumber}
+                            </span>
+                            <span className="text-[11px] font-bold text-slate-500 text-center break-all">
+                                {organization?.businessName || organization?.name || 'Digital Menu'}
+                            </span>
+                        </div>
+
+                        <div className="flex gap-2">
+                            <button
+                                type="button"
+                                onClick={handleDownloadTableQr}
+                                className="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                            >
+                                <Download size={15} />
+                                <span>Download QR</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    navigator.clipboard?.writeText(tableQrUrl);
+                                    toast.success(`Table ${qrTable.tableNumber} link copied`);
+                                }}
+                                className={`py-2.5 px-4 rounded-xl border ${theme.borderLight} ${theme.textPrimary} text-xs font-black flex items-center justify-center gap-1.5 hover:border-indigo-400 cursor-pointer`}
+                            >
+                                <Copy size={14} />
+                                <span>Copy Link</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

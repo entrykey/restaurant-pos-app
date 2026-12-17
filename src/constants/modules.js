@@ -5,6 +5,7 @@
 export const MODULES = Object.freeze({
   ORGANIZATION: "organization",
   POS: "pos",
+  DINING_ORDERS: "DINING_ORDERS",
   ORDERS: "orders",
   KDS: "kds",
   RESERVATIONS: "reservation",

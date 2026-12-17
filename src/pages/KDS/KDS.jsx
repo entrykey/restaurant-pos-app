@@ -74,6 +74,12 @@ const KDS = ({
     const [isLoading, setIsLoading] = useState(true);
     const [statusFilter, setStatusFilter] = useState('active'); // 'active' | 'completed' | 'all'
     const [categoryFilter, setCategoryFilter] = useState('all'); // 'all' | 'dining' | 'takeaway'
+    const [now, setNow] = useState(() => Date.now());
+
+    useEffect(() => {
+        const timer = setInterval(() => setNow(Date.now()), 1000);
+        return () => clearInterval(timer);
+    }, []);
 
     // Modal State
     const [isTimeModalOpen, setIsTimeModalOpen] = useState(false);
@@ -212,7 +218,7 @@ const KDS = ({
                 onUpdateStatus={handleUpdateStatus}
                 onUpdateItemStatus={handleUpdateItemStatus}
                 onStartPrep={handleStartPrep}
-                currentTime={currentTime}
+                currentTime={now || currentTime}
                 canManage={canManage}
                 canServe={canServe}
             />

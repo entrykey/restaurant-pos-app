@@ -37,9 +37,18 @@ const KDSCard = ({
     // As long as ANY item is still preparing or pending, the timer continues running in real time.
     const endTime = (isAllPrepared || isServed)
         ? new Date(order.readyAt || order.servedAt || order.updatedAt || order.createdAt).getTime()
-        : currentTime;
+        : (currentTime || Date.now());
 
-    const timeAgo = referenceTime ? Math.max(0, Math.floor((endTime - new Date(referenceTime).getTime()) / 60000)) : 0;
+    const elapsedSeconds = referenceTime
+        ? Math.max(0, Math.floor((endTime - new Date(referenceTime).getTime()) / 1000))
+        : 0;
+    const timeAgo = Math.floor(elapsedSeconds / 60);
+    const hours = Math.floor(elapsedSeconds / 3600);
+    const minsPart = Math.floor((elapsedSeconds % 3600) / 60);
+    const secsPart = elapsedSeconds % 60;
+    const formattedTimer = hours > 0
+        ? `${hours}:${String(minsPart).padStart(2, '0')}:${String(secsPart).padStart(2, '0')}`
+        : `${String(minsPart).padStart(2, '0')}:${String(secsPart).padStart(2, '0')}`;
 
     // Color based on status and waiting time
     const getStatusColor = () => {
@@ -87,9 +96,9 @@ const KDSCard = ({
                         {typeLabel || (type === 'table' ? (order.tableId?.tableNumber ? `Table ${order.tableId.tableNumber}` : 'Table') : order.platform || 'Online')}
                     </h3>
                     <div className={`px-2.5 py-1.5 rounded-xl text-xs font-black flex flex-col items-center justify-center shrink-0 min-w-[62px] ${getTimeColor(timeAgo)}`}>
-                        <div className="flex items-center gap-1 whitespace-nowrap">
+                        <div className="flex items-center gap-1 whitespace-nowrap tabular-nums">
                             <Clock size={12} />
-                            <span>{timeAgo}m</span>
+                            <span>{formattedTimer}</span>
                         </div>
                         {(!isAllPrepared && !isServed && order.estimatedTime > 0) && (
                             <div className="text-[8px] opacity-80 mt-0.5 tracking-tight font-black whitespace-nowrap">

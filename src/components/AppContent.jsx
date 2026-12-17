@@ -1546,11 +1546,11 @@ const AppContent = () => {
                                     actedBy: savedOrder?.actedBy ?? t.order?.actedBy ?? [],
                                     grandTotal: savedOrder?.grandTotal ?? billDetails?.finalTotal,
                                     _localDraftPending: false,
+                                    _localUpdatedAt: Date.now(),
                                 },
                             };
                         })
                     );
-                    refreshData();
                 }
 
                 lastTableDraftSignatureRef.current = signature;
@@ -1732,6 +1732,7 @@ const AppContent = () => {
                                 items: updateOrderItems(currentOrder.items),
                                 isSentToKOT: currentOrder.isSentToKOT || false,
                                 _localDraftPending: true,
+                                _localUpdatedAt: Date.now(),
                             }),
                         };
                     }
@@ -2264,6 +2265,7 @@ const AppContent = () => {
                         printedAt: new Date().toLocaleString(),
                     },
                     items: kitchenItems.map((k) => ({
+                        itemId: k.itemId,
                         name: k.itemName,
                         qty: k.quantity,
                         notes: k.notes,

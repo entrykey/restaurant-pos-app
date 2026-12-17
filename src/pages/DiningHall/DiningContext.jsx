@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { useApp } from "../../context/AppContext";
 import { useAuth } from "../../context/AuthContext";
 import api, { tableService, tableMergeService, diningCategoryService } from "../../services/api";
@@ -46,8 +46,10 @@ export const DiningProvider = ({ children }) => {
     }, [activeBranchId, user, branches]);
 
     const [hasPermissionError, setHasPermissionError] = useState(false);
+    const fetchSeqRef = useRef(0);
 
     const fetchDiningData = useCallback(async (isPolling = false) => {
+        const seq = ++fetchSeqRef.current;
         const branchId = resolveBranchId();
 
         if (!branchId || hasPermissionError) {
@@ -83,6 +85,9 @@ export const DiningProvider = ({ children }) => {
                     ? api.get('/kitchen/kots', { params: { branchId } })
                     : Promise.resolve({ data: [] })
             ]);
+
+            // Ignore stale responses if a newer fetch has started
+            if (seq !== fetchSeqRef.current) return;
 
             const unwrap = (result, fallback = null) => (
                 result.status === 'fulfilled' ? result.value : fallback
@@ -288,6 +293,9 @@ export const DiningProvider = ({ children }) => {
                     const prevItemsCount = prevOrder?.items?.length || 0;
                     const nextItemsCount = nextOrder?.items?.length || 0;
                     const hasLocalPending = Boolean(prevOrder?._localDraftPending);
+                    const isRecentlyEditedLocally = Boolean(
+                        prevOrder?._localUpdatedAt && (Date.now() - prevOrder._localUpdatedAt) < 5000
+                    );
 
                     const prevOrderId = prevOrder?.orderId;
                     const nextOrderId = nextOrder?.orderId;
@@ -299,7 +307,7 @@ export const DiningProvider = ({ children }) => {
                         String(prevOrderId) === String(nextOrderId);
 
                     const shouldPreserveLocalOrder =
-                        hasLocalPending &&
+                        (hasLocalPending || (isRecentlyEditedLocally && !nextHasBackendOrder)) &&
                         prevItemsCount > 0 &&
                         (isSameBackendOrder || !nextHasBackendOrder || prevItemsCount !== nextItemsCount);
 

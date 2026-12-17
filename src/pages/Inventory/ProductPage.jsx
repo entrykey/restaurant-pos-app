@@ -1,12 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, useLocation, Link } from 'react-router-dom';
 import { ALL_FIELDS } from '../../config/itemFields';
-import { ChevronRight, Save, X, Plus, Trash2, ArrowLeft, ClipboardList, ChevronDown, Package, FilePlus, Barcode, Scan, Printer, Tag, Layers, Settings, Building2, AlertTriangle, ArrowRight, Calculator, UserCheck, Truck, Coins, DollarSign, Sliders, ArrowUp, ArrowDown, RotateCcw, Move, GripVertical, LayoutGrid } from 'lucide-react';
+import { ChevronRight, Save, X, Plus, Trash2, ArrowLeft, ClipboardList, ChevronDown, Package, FilePlus, Barcode, Scan, Printer, Tag, Layers, Settings, Building2, AlertTriangle, ArrowRight, Calculator, UserCheck, Truck, Coins, DollarSign, Sliders, ArrowUp, ArrowDown, RotateCcw, Move, GripVertical, LayoutGrid, ImagePlus, Upload, Loader2 } from 'lucide-react';
 import { api, attributeService, unitService, shopService, categoryService, itemService, branchService, taxService, userFormLayoutService } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useApp } from '../../context/AppContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useText } from '../../context/TextContext';
+import { usePermission } from '../../auth/usePermission';
+import { MODULES } from '../../config/permissionStructure';
+import { ACTIONS } from '../../constants/actions';
 import { SupplierService } from '../Suppliers/SupplierService';
 import { toast } from 'react-hot-toast';
 import DatePicker from '../../components/ui/DatePicker';
@@ -84,6 +87,33 @@ const ProductPage = ({ menu, setMenu, inventoryItems, setInventoryItems, asDialo
     const [currentBranchData, setCurrentBranchData] = useState(null);
 
     // Dynamic Attributes & Units
+    const { can } = usePermission();
+    const canUploadImage = can(MODULES.INVENTORY, ACTIONS.INVENTORY_IMAGE);
+    const [isUploadingImage, setIsUploadingImage] = useState(false);
+
+    const handleItemImageUpload = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        setIsUploadingImage(true);
+        try {
+            const res = await itemService.uploadItemImage(file, isEditing ? id : null);
+            const uploadedUrl = res?.imageUrl || res?.image || "";
+            if (uploadedUrl) {
+                setFormData((prev) => ({
+                    ...prev,
+                    image: uploadedUrl,
+                    imageUrl: uploadedUrl,
+                }));
+                toast.success("Item image uploaded!");
+            }
+        } catch (err) {
+            toast.error(err?.message || "Failed to upload item image");
+        } finally {
+            setIsUploadingImage(false);
+            e.target.value = "";
+        }
+    };
+
     const [dynamicAttributes, setDynamicAttributes] = useState([]);
     const [units, setUnits] = useState([]);
     const [categories, setCategories] = useState([]);
@@ -746,7 +776,9 @@ const ProductPage = ({ menu, setMenu, inventoryItems, setInventoryItems, asDialo
                         labourCost: full.labourCost ?? 0,
                         travelExpense: full.travelExpense ?? 0,
                         otherCost: full.otherCost ?? 0,
-                        wastageCost: full.wastageCost ?? 0
+                        wastageCost: full.wastageCost ?? 0,
+                        image: full.image || full.imageUrl || "",
+                        imageUrl: full.imageUrl || full.image || "",
                     };
                     setFormData(flat);
                     setHasVariants((full.portionPricing || []).length > 0);
@@ -1513,7 +1545,9 @@ const ProductPage = ({ menu, setMenu, inventoryItems, setInventoryItems, asDialo
             labourCost: parseFloat(formData.labourCost || 0),
             travelExpense: parseFloat(formData.travelExpense || 0),
             otherCost: parseFloat(formData.otherCost || 0),
-            wastageCost: parseFloat(formData.wastageCost || 0)
+            wastageCost: parseFloat(formData.wastageCost || 0),
+            image: formData.image || formData.imageUrl || "",
+            imageUrl: formData.imageUrl || formData.image || "",
         };
 
         try {
@@ -1582,6 +1616,8 @@ const ProductPage = ({ menu, setMenu, inventoryItems, setInventoryItems, asDialo
             itemCode: '',
             barcode: '',
             description: '',
+            image: '',
+            imageUrl: '',
             categoryId: '',
             unitId: defaultUnitId,
             secondaryUnitId: '',
@@ -2023,6 +2059,51 @@ const ProductPage = ({ menu, setMenu, inventoryItems, setInventoryItems, asDialo
             {/* Scrollable Content */}
             <div className="flex-1 overflow-y-auto p-4 md:p-8 custom-scrollbar min-h-0">
                 <div className="space-y-12">
+                    {canUploadImage && (
+                        <div className={`p-5 rounded-3xl border ${theme.borderLight} ${theme.surfaceBg} flex flex-col sm:flex-row sm:items-center justify-between gap-4`}>
+                            <div className="flex items-center gap-4">
+                                <div className={`w-16 h-16 rounded-2xl border ${theme.borderLight} ${theme.inputBg} overflow-hidden flex items-center justify-center shrink-0`}>
+                                    {(formData.image || formData.imageUrl) ? (
+                                        <img
+                                            src={formData.image || formData.imageUrl}
+                                            alt={formData.name || 'Item'}
+                                            className="w-full h-full object-cover"
+                                        />
+                                    ) : (
+                                        <ImagePlus size={22} className={theme.textMuted} />
+                                    )}
+                                </div>
+                                <div>
+                                    <h4 className={`text-sm font-black ${theme.textHeading}`}>Product Image (Optional)</h4>
+                                    <p className={`text-xs ${theme.textMuted}`}>
+                                        Uploaded image is stored in S3 and shown in Sale pages &amp; Public Menu. If empty, AI image is used.
+                                    </p>
+                                </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                                <label className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-xs">
+                                    {isUploadingImage ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+                                    <span>{isUploadingImage ? 'Uploading...' : ((formData.image || formData.imageUrl) ? 'Change Image' : 'Upload Image')}</span>
+                                    <input
+                                        type="file"
+                                        accept="image/*"
+                                        disabled={isUploadingImage}
+                                        onChange={handleItemImageUpload}
+                                        className="hidden"
+                                    />
+                                </label>
+                                {(formData.image || formData.imageUrl) && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setFormData((prev) => ({ ...prev, image: '', imageUrl: '' }))}
+                                        className={`px-3 py-2.5 rounded-xl border ${theme.borderLight} text-xs font-bold text-red-600 hover:bg-red-50 cursor-pointer`}
+                                    >
+                                        Remove
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    )}
                     {customLayouts[activeFormName]?.length > 0 ? (
                         <div>
                             <div className="flex items-center justify-between gap-4 mb-8">

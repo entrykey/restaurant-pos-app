@@ -40,6 +40,7 @@ export const INVENTORY_VIEW = "inventory.view";
 export const INVENTORY_CREATE = "inventory.create";
 export const INVENTORY_EDIT = "inventory.edit";
 export const INVENTORY_DELETE = "inventory.delete";
+export const INVENTORY_IMAGE = "inventory.image";
 
 // Menu (within Inventory module)
 export const MENU_VIEW = "menu.view";
@@ -63,6 +64,10 @@ export const TABLE_VIEWING = "TABLE.VIEWING";
 // POS module
 export const POS_DINING_TAKEAWAY = "POS.DINING.TAKEAWAY";
 export const POS_DINING_JOINTABLES = "POS.DINING.JOINTABLES";
+
+// QR Dining Orders module
+export const DINING_ORDERS_VIEW = "DINING_ORDERS.VIEW";
+export const DINING_ORDERS_MANAGE = "DINING_ORDERS.MANAGE";
 
 // Reservations module
 export const RESERVATION_VIEWING = "RESERVATION.VIEWING";
@@ -113,6 +118,7 @@ export const ACTIONS = Object.freeze({
   INVENTORY_CREATE,
   INVENTORY_EDIT,
   INVENTORY_DELETE,
+  INVENTORY_IMAGE,
   MENU_VIEW,
   MENU_CREATE,
   MENU_EDIT,
@@ -131,6 +137,8 @@ export const ACTIONS = Object.freeze({
   ATTENDANCE_LOGS,
   POS_DINING_TAKEAWAY,
   POS_DINING_JOINTABLES,
+  DINING_ORDERS_VIEW,
+  DINING_ORDERS_MANAGE,
   RESERVATION_CREATING,
   ATTENDANCE_MANAGE,
   MANAGE_DELIVERY_REQUESTS,
