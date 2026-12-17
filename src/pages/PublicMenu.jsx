@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
-import { Search, X, Plus, Minus, ShoppingCart, Check, Loader2, AlertCircle, ChevronLeft, ChevronRight, Tag, Info, ArrowRight } from "lucide-react";
+import { Search, X, Plus, Minus, ShoppingCart, Check, Loader2, AlertCircle, ChevronLeft, ChevronRight, Tag, Info, ArrowRight, Copy, RefreshCw, Clock } from "lucide-react";
 import { getResolvedCloudApiUrl } from "../utils/printBridgeInstaller";
 import { DEFAULT_ITEM_IMAGE, getBingImage } from "../utils/getImage";
+import { getDefaultSeatPositions, renderTableShape } from "./TableManagement/components/TableVisualPreview";
 import {
   formatOfferBadge,
   getOfferShortCondition,
@@ -25,8 +26,12 @@ const PublicMenu = () => {
   const { shopId } = useParams();
   const [searchParams] = useSearchParams();
   const branchId = searchParams.get("branchId") || "";
+  const tableId = searchParams.get("tableId") || "";
+  const tableNumber = searchParams.get("tableNumber") || "";
 
-  const [menuData, setMenuData] = useState({ shop: null, categories: [], items: [], offers: [] });
+  const [menuData, setMenuData] = useState({ shop: null, table: null, categories: [], items: [], offers: [] });
+  const [tableBookingMode, setTableBookingMode] = useState("TABLE"); // "TABLE" | "SEATS"
+  const [selectedSeats, setSelectedSeats] = useState([]);
   const [selectedOfferInfo, setSelectedOfferInfo] = useState(null);
   const [activeOfferIdx, setActiveOfferIdx] = useState(0);
   const [isScrolled, setIsScrolled] = useState(false);
@@ -76,11 +81,88 @@ const PublicMenu = () => {
   const [placingOrder, setPlacingOrder] = useState(false);
   const [orderError, setOrderError] = useState("");
   const [confirmedOrder, setConfirmedOrder] = useState(null);
+  const [trackedOrder, setTrackedOrder] = useState(null);
+  const [isTrackModalOpen, setIsTrackModalOpen] = useState(false);
+  const [trackInput, setTrackInput] = useState("");
+  const [trackingLoading, setTrackingLoading] = useState(false);
+  const [trackingError, setTrackingError] = useState("");
+  const [copiedOrderId, setCopiedOrderId] = useState(false);
 
   const apiBase = useMemo(
     () => (process.env.REACT_APP_API_URL || getResolvedCloudApiUrl()).replace(/\/+$/, ""),
     []
   );
+
+  const storageKey = shopId ? `public_menu_tracked_order_${shopId}` : "";
+
+  const copyOrderId = (orderNum) => {
+    if (!orderNum) return;
+    navigator.clipboard?.writeText(String(orderNum));
+    setCopiedOrderId(true);
+    setTimeout(() => setCopiedOrderId(false), 2000);
+  };
+
+  const fetchTrackedOrderStatus = useCallback(async ({ orderId: oid, orderNumber: oNum } = {}, silent = false) => {
+    if (!shopId || (!oid && !oNum)) return null;
+    if (!silent) {
+      setTrackingLoading(true);
+      setTrackingError("");
+    }
+    try {
+      const qs = new URLSearchParams({ shopId: String(shopId) });
+      if (oid) qs.set("orderId", String(oid));
+      if (oNum) qs.set("orderNumber", String(oNum));
+      const res = await fetch(`${apiBase}/orders/public-menu/status?${qs.toString()}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || "Order not found");
+      }
+      setTrackedOrder(data);
+      if (storageKey) {
+        try {
+          localStorage.setItem(storageKey, JSON.stringify({ orderId: data.orderId, orderNumber: data.orderNumber }));
+        } catch {}
+      }
+      return data;
+    } catch (err) {
+      if (!silent) {
+        setTrackingError(err.message || "Unable to fetch order status");
+      }
+      return null;
+    } finally {
+      if (!silent) setTrackingLoading(false);
+    }
+  }, [shopId, apiBase, storageKey]);
+
+  useEffect(() => {
+    if (!shopId) return;
+    const urlTrack = searchParams.get("track");
+    if (urlTrack) {
+      fetchTrackedOrderStatus({ orderNumber: urlTrack });
+      return;
+    }
+    if (storageKey) {
+      try {
+        const saved = localStorage.getItem(storageKey);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed?.orderId || parsed?.orderNumber) {
+            fetchTrackedOrderStatus(parsed, true);
+          }
+        }
+      } catch {}
+    }
+  }, [shopId, storageKey, searchParams, fetchTrackedOrderStatus]);
+
+  useEffect(() => {
+    if (!trackedOrder?.orderId) return;
+    const terminal = ["COMPLETED", "CANCELLED"].includes(String(trackedOrder.orderStatus || "").toUpperCase());
+    if (terminal) return;
+    const interval = setInterval(() => {
+      fetchTrackedOrderStatus({ orderId: trackedOrder.orderId, orderNumber: trackedOrder.orderNumber }, true);
+    }, 10000);
+    return () => clearInterval(interval);
+  }, [trackedOrder?.orderId, trackedOrder?.orderNumber, trackedOrder?.orderStatus, fetchTrackedOrderStatus]);
 
   useEffect(() => {
     let active = true;
@@ -88,19 +170,34 @@ const PublicMenu = () => {
       setLoading(true);
       setError("");
       try {
-        const qs = branchId ? `?branchId=${encodeURIComponent(branchId)}` : "";
+        const params = new URLSearchParams();
+        if (branchId) params.set("branchId", branchId);
+        if (tableId) params.set("tableId", tableId);
+        const qs = params.toString() ? `?${params.toString()}` : "";
         const res = await fetch(`${apiBase}/items/public-menu/${encodeURIComponent(shopId)}${qs}`);
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           throw new Error(data.message || "Unable to load menu");
         }
         if (active) {
+          const loadedTable = data.table || null;
           setMenuData({
             shop: data.shop || null,
+            table: loadedTable,
             categories: Array.isArray(data.categories) ? data.categories : [],
             items: Array.isArray(data.items) ? data.items : [],
             offers: Array.isArray(data.offers) ? data.offers : [],
           });
+          if (loadedTable?.bookingType === "Individual Seat") {
+            setTableBookingMode("SEATS");
+          } else {
+            setTableBookingMode("TABLE");
+          }
+          if (loadedTable?.availableSeatNumbers?.length === 1) {
+            setSelectedSeats([loadedTable.availableSeatNumbers[0]]);
+          } else {
+            setSelectedSeats([]);
+          }
         }
       } catch (err) {
         if (active) {
@@ -121,7 +218,7 @@ const PublicMenu = () => {
     return () => {
       active = false;
     };
-  }, [shopId, branchId, apiBase]);
+  }, [shopId, branchId, tableId, apiBase]);
 
   const currencySymbol = CURRENCY_SYMBOLS[menuData.shop?.currency] || "₹";
   const formatPrice = (val) => `${currencySymbol}${Number(val || 0).toFixed(2)}`;
@@ -196,22 +293,108 @@ const PublicMenu = () => {
 
   const finalCartTotal = Math.max(0, cartSummary.totalAmount - offerEval.offerDiscountTotal);
 
+  const handleApplyOffer = (offer) => {
+    if (!offer) return;
+    const cond = offer.condition || {};
+    const rew = offer.reward || {};
+
+    if (cond.applyOn === "ITEM" && Array.isArray(cond.itemIds) && cond.itemIds.length > 0) {
+      const condIds = cond.itemIds.map(String);
+      const minQty = Number(cond.minQuantity) || 1;
+      const freeQty = rew.rewardType === "FREE_ITEM" ? (Number(rew.rewardQuantity) || 1) : 0;
+      const rewardIds = rew.specificItemId ? [String(rew.specificItemId)] : [];
+      const isBogo =
+        rew.rewardType === "FREE_ITEM" &&
+        (rewardIds.length === 0 ||
+          rewardIds.includes(condIds[0]) ||
+          rew.rewardSelectionStrategy === "SAME_ITEM" ||
+          offer.offerType === "BUY_X_GET_Y");
+      const targetQty = isBogo ? minQty + freeQty : minQty;
+
+      const existingCartLine = cart.find((c) => condIds.includes(String(c.itemId)));
+      const targetItemId = existingCartLine ? String(existingCartLine.itemId) : condIds[0];
+      const menuItem = (menuData.items || []).find((it) => String(it._id) === targetItemId && !it.isOutOfStock)
+        || (menuData.items || []).find((it) => condIds.includes(String(it._id)) && !it.isOutOfStock);
+
+      if (menuItem) {
+        const currentTotalQty = cart
+          .filter((c) => condIds.includes(String(c.itemId)))
+          .reduce((sum, c) => sum + (Number(c.quantity) || 0), 0);
+        const addCount = Math.max(0, targetQty - currentTotalQty);
+        const defaultPortion = Array.isArray(menuItem.portionPricing) && menuItem.portionPricing.length > 0
+          ? (menuItem.portionPricing.find((p) => p.isDefault && !p.isOutOfStock) || menuItem.portionPricing.find((p) => !p.isOutOfStock) || null)
+          : null;
+        for (let i = 0; i < addCount; i++) {
+          addToCart(menuItem, defaultPortion);
+        }
+      }
+
+      if (rew.rewardType === "FREE_ITEM" && !isBogo && rewardIds.length > 0) {
+        const freeMenuItem = (menuData.items || []).find((it) => String(it._id) === rewardIds[0] && !it.isOutOfStock);
+        const alreadyHasFree = cart.some((c) => String(c.itemId) === rewardIds[0]);
+        if (freeMenuItem && !alreadyHasFree) {
+          const defaultPortion = Array.isArray(freeMenuItem.portionPricing) && freeMenuItem.portionPricing.length > 0
+            ? (freeMenuItem.portionPricing.find((p) => p.isDefault && !p.isOutOfStock) || freeMenuItem.portionPricing.find((p) => !p.isOutOfStock) || null)
+            : null;
+          for (let i = 0; i < freeQty; i++) {
+            addToCart(freeMenuItem, defaultPortion);
+          }
+        }
+      }
+      return;
+    }
+
+    if (cond.applyOn === "CATEGORY" && Array.isArray(cond.categoryIds) && cond.categoryIds.length > 0) {
+      const catIds = cond.categoryIds.map(String);
+      const minQty = Number(cond.minQuantity) || 1;
+      const freeQty = rew.rewardType === "FREE_ITEM" ? (Number(rew.rewardQuantity) || 1) : 0;
+      const targetQty = rew.rewardType === "FREE_ITEM" ? minQty + freeQty : minQty;
+      const currentTotalQty = cart
+        .filter((c) => catIds.includes(String(c.categoryId || "")))
+        .reduce((sum, c) => sum + (Number(c.quantity) || 0), 0);
+      const addCount = Math.max(0, targetQty - currentTotalQty);
+      const existingLine = cart.find((c) => catIds.includes(String(c.categoryId || "")));
+      const menuItem = (existingLine && (menuData.items || []).find((it) => String(it._id) === String(existingLine.itemId) && !it.isOutOfStock))
+        || (menuData.items || []).find((it) => catIds.includes(String(it.categoryId || "")) && !it.isOutOfStock);
+      if (menuItem && addCount > 0) {
+        const defaultPortion = Array.isArray(menuItem.portionPricing) && menuItem.portionPricing.length > 0
+          ? (menuItem.portionPricing.find((p) => p.isDefault && !p.isOutOfStock) || menuItem.portionPricing.find((p) => !p.isOutOfStock) || null)
+          : null;
+        for (let i = 0; i < addCount; i++) {
+          addToCart(menuItem, defaultPortion);
+        }
+      }
+      return;
+    }
+
+    if (cond.applyOn === "BILL") {
+      const minBill = Number(cond.minBillAmount) || 0;
+      if (minBill > cartSummary.totalAmount) {
+        setOrderError(`Add ${formatPrice(minBill - cartSummary.totalAmount)} more to apply "${offer.name}".`);
+      }
+    }
+  };
+
+  const toggleSeatSelection = (seatNum) => {
+    setSelectedSeats((prev) =>
+      prev.includes(seatNum)
+        ? prev.filter((n) => n !== seatNum)
+        : [...prev, seatNum].sort((a, b) => a - b)
+    );
+  };
+
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
     setOrderError("");
 
     const cleanName = customerName.trim();
     const cleanPhone = customerPhone.trim();
-    if (!cleanName) {
-      setOrderError("Please enter your name.");
-      return;
-    }
-    if (!cleanPhone || cleanPhone.length < 6) {
-      setOrderError("Please enter a valid phone number.");
-      return;
-    }
     if (cart.length === 0) {
       setOrderError("Your cart is empty.");
+      return;
+    }
+    if (tableId && tableBookingMode === "SEATS" && selectedSeats.length === 0) {
+      setOrderError("Please select at least one seat for your table.");
       return;
     }
 
@@ -223,8 +406,12 @@ const PublicMenu = () => {
         body: JSON.stringify({
           shopId,
           branchId: branchId || undefined,
-          customerName: cleanName,
-          customerPhone: cleanPhone,
+          tableId: tableId || undefined,
+          tableNumber: tableNumber || menuData.table?.tableNumber || undefined,
+          tableBookingMode: tableId ? tableBookingMode : undefined,
+          seatNumbers: tableId && tableBookingMode === "SEATS" ? selectedSeats : undefined,
+          customerName: cleanName || undefined,
+          customerPhone: cleanPhone || undefined,
           notes: orderNotes.trim() || undefined,
           items: cart.map((c) => ({
             itemId: c.itemId,
@@ -239,6 +426,22 @@ const PublicMenu = () => {
         throw new Error(data.message || "Failed to place order");
       }
       setConfirmedOrder(data);
+      setTrackedOrder({
+        orderId: data.orderId,
+        orderNumber: data.orderNumber,
+        invoiceNumber: data.invoiceNumber,
+        orderStatus: data.orderStatus || "OPEN",
+        paymentStatus: data.paymentStatus || "PENDING",
+        tableNumber: data.tableNumber,
+        seatNumbers: data.seatNumbers || [],
+        grandTotal: data.grandTotal,
+        offerDiscountTotal: data.offerDiscountTotal || 0,
+      });
+      if (storageKey && (data.orderId || data.orderNumber)) {
+        try {
+          localStorage.setItem(storageKey, JSON.stringify({ orderId: data.orderId, orderNumber: data.orderNumber }));
+        } catch {}
+      }
       setCart([]);
       setOrderNotes("");
       setIsCartOpen(false);
@@ -305,80 +508,257 @@ const PublicMenu = () => {
           ))}
         </div>
 
-        {/* Available Offers in Cart */}
-        {Array.isArray(menuData.offers) && menuData.offers.length > 0 && (
-          <div className="space-y-2 pt-3 border-t border-slate-200">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                <Tag size={13} className="text-emerald-600" />
-                <span>Available Offers</span>
-              </p>
-              {offerEval.offerDiscountTotal > 0 && (
-                <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                  Saving {formatPrice(offerEval.offerDiscountTotal)}
-                </span>
-              )}
-            </div>
-            <div className="space-y-1.5">
-              {menuData.offers.map((offer) => {
-                const appliedAmt = offerEval.appliedOfferMap[offer._id] || 0;
-                const isApplied = appliedAmt > 0;
-                const minBill = Number(offer.condition?.minBillAmount) || 0;
-                const needMore =
-                  !isApplied && offer.condition?.applyOn === "BILL" && minBill > cartSummary.totalAmount
-                    ? minBill - cartSummary.totalAmount
-                    : 0;
+        {/* Condition-Passed Offers in Cart */}
+        {(() => {
+          const eligibleCartOffers = (Array.isArray(menuData.offers) ? menuData.offers : []).filter((offer) => {
+            if ((offerEval.appliedOfferMap[offer._id] || 0) > 0) return true;
+            const cond = offer?.condition || {};
+            const minQty = Number(cond.minQuantity) || 1;
+            if (cond.applyOn === "ITEM") {
+              const condIds = (cond.itemIds || []).map(String);
+              const totalQty = cart
+                .filter((c) => condIds.includes(String(c.itemId)))
+                .reduce((sum, c) => sum + (Number(c.quantity) || 0), 0);
+              return totalQty >= minQty;
+            }
+            if (cond.applyOn === "CATEGORY") {
+              const catIds = (cond.categoryIds || []).map(String);
+              const totalQty = cart
+                .filter((c) => catIds.includes(String(c.categoryId || "")))
+                .reduce((sum, c) => sum + (Number(c.quantity) || 0), 0);
+              return totalQty >= minQty;
+            }
+            if (cond.applyOn === "BILL") {
+              const minBill = Number(cond.minBillAmount) || 0;
+              return cartSummary.totalAmount >= minBill;
+            }
+            return false;
+          });
 
-                return (
-                  <div
-                    key={offer._id}
-                    className={`p-2.5 rounded-xl border text-xs flex items-start justify-between gap-2 ${
-                      isApplied
+          if (eligibleCartOffers.length === 0) return null;
+
+          return (
+            <div className="space-y-2 pt-3 border-t border-slate-200">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                  <Tag size={13} className="text-emerald-600" />
+                  <span>Available Offers</span>
+                </p>
+                {offerEval.offerDiscountTotal > 0 && (
+                  <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                    Saving {formatPrice(offerEval.offerDiscountTotal)}
+                  </span>
+                )}
+              </div>
+              <div className="space-y-1.5">
+                {eligibleCartOffers.map((offer) => {
+                  const appliedAmt = offerEval.appliedOfferMap[offer._id] || 0;
+                  const isApplied = appliedAmt > 0;
+
+                  return (
+                    <div
+                      key={offer._id}
+                      className={`p-2.5 rounded-xl border text-xs flex items-start justify-between gap-2 ${isApplied
                         ? "bg-emerald-50/70 border-emerald-200"
                         : "bg-slate-50 border-slate-200"
-                    }`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-indigo-600 text-white">
-                          {formatOfferBadge(offer, currencySymbol)}
-                        </span>
-                        <span className="font-semibold text-slate-900 truncate">{offer.name}</span>
-                      </div>
-                      <p className="text-[11px] text-slate-600 mt-0.5">
-                        {isApplied
-                          ? `Applied • You save ${formatPrice(appliedAmt)}`
-                          : needMore > 0
-                            ? `Add ${formatPrice(needMore)} more to unlock`
-                            : getOfferShortCondition(offer, currencySymbol)}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedOfferInfo(offer)}
-                      className="p-1 text-slate-400 hover:text-indigo-600 shrink-0 cursor-pointer"
-                      title="View offer conditions"
-                      aria-label={`View conditions for ${offer.name}`}
+                        }`}
                     >
-                      <Info size={14} />
-                    </button>
-                  </div>
-                );
-              })}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-indigo-600 text-white">
+                            {formatOfferBadge(offer, currencySymbol)}
+                          </span>
+                          <span className="font-semibold text-slate-900 truncate">{offer.name}</span>
+                        </div>
+                        <p className="text-[11px] text-slate-600 mt-0.5">
+                          {isApplied
+                            ? `Applied • You save ${formatPrice(appliedAmt)}`
+                            : getOfferShortCondition(offer, currencySymbol)}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {isApplied ? (
+                          <span className="px-2 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold uppercase tracking-wide">
+                            Applied
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleApplyOffer(offer)}
+                            className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold cursor-pointer transition-colors"
+                          >
+                            Apply
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setSelectedOfferInfo(offer)}
+                          className="p-1 text-slate-400 hover:text-indigo-600 shrink-0 cursor-pointer"
+                          title="View offer conditions"
+                          aria-label={`View conditions for ${offer.name}`}
+                        >
+                          <Info size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
-        {/* Customer Name & Phone Entry */}
+        {/* Table Booking Mode & Seat Selection (Only shown when scanned from a Table QR) */}
+        {Boolean(tableId) && (() => {
+          const tbl = menuData.table || {
+            tableNumber: tableNumber || "",
+            capacity: 4,
+            totalOriginalCapacity: 4,
+            shape: "Rectangle",
+            seatingType: "Chair",
+            availableSeatNumbers: [1, 2, 3, 4],
+            seatPositions: [],
+          };
+          const availSeats = Array.isArray(tbl.availableSeatNumbers) && tbl.availableSeatNumbers.length > 0
+            ? tbl.availableSeatNumbers
+            : Array.from({ length: Math.max(1, Number(tbl.capacity) || 1) }, (_, i) => i + 1);
+          const layoutCap = Math.max(Number(tbl.totalOriginalCapacity || 0), Number(tbl.capacity || 0), ...availSeats);
+          const defaultSeats = getDefaultSeatPositions(tbl.shape || "Rectangle", tbl.seatingType || "Chair", layoutCap);
+          const visualSeats = defaultSeats.map((def, idx) => {
+            const saved = Array.isArray(tbl.seatPositions) ? tbl.seatPositions[idx] : null;
+            return saved && typeof saved.x === "number" && typeof saved.y === "number"
+              ? { ...def, x: saved.x, y: saved.y, angle: saved.angle ?? def.angle }
+              : def;
+          });
+
+          return (
+            <div className="space-y-3 pt-4 border-t border-slate-200">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold text-slate-800">
+                  Table {tbl.tableNumber || ""} • Order For
+                </p>
+                <span className="text-[11px] font-bold text-indigo-600">
+                  {tableBookingMode === "TABLE"
+                    ? "Whole Table"
+                    : (selectedSeats.length > 0 ? selectedSeats.map((s) => `S${s}`).join(", ") : "Select seats")}
+                </span>
+              </div>
+
+              {/* Whole Table vs Select Seat(s) Choice */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTableBookingMode("TABLE")}
+                  className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer ${tableBookingMode === "TABLE"
+                    ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                    : "bg-white text-slate-700 border-slate-200 hover:border-indigo-400"
+                    }`}
+                >
+                  Whole Table
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTableBookingMode("SEATS")}
+                  className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer ${tableBookingMode === "SEATS"
+                    ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                    : "bg-white text-slate-700 border-slate-200 hover:border-indigo-400"
+                    }`}
+                >
+                  Select Seat(s)
+                </button>
+              </div>
+
+              {tableBookingMode === "SEATS" && (
+                <>
+                  <div className="w-full h-40 rounded-xl bg-slate-50 border border-slate-200 overflow-hidden">
+                    <svg viewBox="0 0 280 180" className="w-full h-full select-none">
+                      {renderTableShape(tbl.shape || "Rectangle", false)}
+                      <text x="140" y="88" textAnchor="middle" fontSize="11.5" fontWeight="900" fill="#0f172a">
+                        Table {tbl.tableNumber}
+                      </text>
+                      <text x="140" y="102" textAnchor="middle" fontSize="9" fontWeight="700" fill="#4f46e5">
+                        {availSeats.length} {availSeats.length === 1 ? "seat" : "seats"}
+                      </text>
+                      {visualSeats.map((pos, idx) => {
+                        const seatNum = idx + 1;
+                        const isAvailable = availSeats.includes(seatNum);
+                        const isSelected = isAvailable && selectedSeats.includes(seatNum);
+                        return (
+                          <g
+                            key={seatNum}
+                            transform={`translate(${pos.x}, ${pos.y})`}
+                            onClick={() => isAvailable && toggleSeatSelection(seatNum)}
+                            style={{ cursor: isAvailable ? "pointer" : "not-allowed", opacity: isAvailable ? 1 : 0.3 }}
+                          >
+                            <g transform={`rotate(${pos.angle || 0})`}>
+                              <rect
+                                x="-11"
+                                y="-9"
+                                width="22"
+                                height="18"
+                                rx="5"
+                                fill={isSelected ? "#4f46e5" : (isAvailable ? "#ffffff" : "#e2e8f0")}
+                                stroke={isSelected ? "#3730a3" : (isAvailable ? "#4f46e5" : "#94a3b8")}
+                                strokeWidth="1.75"
+                              />
+                              <rect
+                                x="-9"
+                                y="-12"
+                                width="18"
+                                height="3.5"
+                                rx="1.75"
+                                fill={isSelected ? "#312e81" : (isAvailable ? "#4f46e5" : "#94a3b8")}
+                              />
+                            </g>
+                            <text
+                              y="3.5"
+                              textAnchor="middle"
+                              fontSize="8"
+                              fontWeight="900"
+                              fill={isSelected ? "#ffffff" : (isAvailable ? "#312e81" : "#64748b")}
+                              className="pointer-events-none"
+                            >
+                              S{seatNum}
+                            </text>
+                          </g>
+                        );
+                      })}
+                    </svg>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {availSeats.map((seatNum) => {
+                      const isSelected = selectedSeats.includes(seatNum);
+                      return (
+                        <button
+                          key={seatNum}
+                          type="button"
+                          onClick={() => toggleSeatSelection(seatNum)}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${isSelected
+                            ? "bg-indigo-600 text-white border-indigo-600"
+                            : "bg-white text-slate-700 border-slate-200 hover:border-indigo-400"
+                            }`}
+                        >
+                          S{seatNum}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          );
+        })()}
+
+        {/* Customer Name & Phone Entry (Optional) */}
         <div className="space-y-3 pt-4 border-t border-slate-200">
-          <p className="text-xs font-semibold text-slate-700">Customer details</p>
+          <p className="text-xs font-semibold text-slate-700">Customer details (optional)</p>
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">
-              Name <span className="text-red-500">*</span>
+              Name (optional)
             </label>
             <input
               type="text"
-              required
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
               placeholder="Enter your name"
@@ -387,11 +767,10 @@ const PublicMenu = () => {
           </div>
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">
-              Phone number <span className="text-red-500">*</span>
+              Phone number (optional)
             </label>
             <input
               type="tel"
-              required
               value={customerPhone}
               onChange={(e) => setCustomerPhone(e.target.value)}
               placeholder="Enter phone number"
@@ -470,11 +849,10 @@ const PublicMenu = () => {
     <div className="min-h-screen w-full bg-slate-50 text-slate-900 flex flex-col">
       {/* Scroll-Triggered Sticky Navbar (hidden initially at top of page) */}
       <header
-        className={`fixed top-0 inset-x-0 z-30 w-full bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs transition-all duration-300 ${
-          isScrolled
-            ? "translate-y-0 opacity-100"
-            : "-translate-y-full opacity-0 pointer-events-none"
-        }`}
+        className={`fixed top-0 inset-x-0 z-30 w-full bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs transition-all duration-300 ${isScrolled
+          ? "translate-y-0 opacity-100"
+          : "-translate-y-full opacity-0 pointer-events-none"
+          }`}
       >
         <div className="w-full px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
@@ -586,19 +964,17 @@ const PublicMenu = () => {
               <button
                 type="button"
                 onClick={() => setSelectedCategory("ALL")}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer border ${
-                  selectedCategory === "ALL"
-                    ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
-                    : "bg-white text-slate-700 border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50"
-                }`}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer border ${selectedCategory === "ALL"
+                  ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                  : "bg-white text-slate-700 border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50"
+                  }`}
               >
                 <span>All</span>
                 <span
-                  className={`text-[11px] px-1.5 py-0.2 rounded-full tabular-nums ${
-                    selectedCategory === "ALL"
-                      ? "bg-white/20 text-white"
-                      : "bg-slate-100 text-slate-500"
-                  }`}
+                  className={`text-[11px] px-1.5 py-0.2 rounded-full tabular-nums ${selectedCategory === "ALL"
+                    ? "bg-white/20 text-white"
+                    : "bg-slate-100 text-slate-500"
+                    }`}
                 >
                   {menuData.items.length}
                 </span>
@@ -611,19 +987,17 @@ const PublicMenu = () => {
                     key={cat._id}
                     type="button"
                     onClick={() => setSelectedCategory(cat._id)}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer border ${
-                      active
-                        ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
-                        : "bg-white text-slate-700 border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50"
-                    }`}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer border ${active
+                      ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                      : "bg-white text-slate-700 border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50"
+                      }`}
                   >
                     <span className="capitalize">{String(cat.name || "").toLowerCase()}</span>
                     <span
-                      className={`text-[11px] px-1.5 py-0.2 rounded-full tabular-nums ${
-                        active
-                          ? "bg-white/20 text-white"
-                          : "bg-slate-100 text-slate-500"
-                      }`}
+                      className={`text-[11px] px-1.5 py-0.2 rounded-full tabular-nums ${active
+                        ? "bg-white/20 text-white"
+                        : "bg-slate-100 text-slate-500"
+                        }`}
                     >
                       {count}
                     </span>
@@ -665,9 +1039,16 @@ const PublicMenu = () => {
                   </div>
                 )}
                 <div className="min-w-0">
-                  <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-white/15 border border-white/20 text-[11px] font-semibold mb-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                    <span>Open Now • {menuData.items.length} {menuData.items.length === 1 ? "item" : "items"}</span>
+                  <div className="inline-flex items-center gap-2 flex-wrap mb-1.5">
+                    <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-white/15 border border-white/20 text-[11px] font-semibold">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                      <span>Open Now • {menuData.items.length} {menuData.items.length === 1 ? "item" : "items"}</span>
+                    </div>
+                    {tableNumber && (
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white text-indigo-700 text-[11px] font-extrabold shadow-xs">
+                        <span>Table {tableNumber}</span>
+                      </div>
+                    )}
                   </div>
                   <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white truncate">
                     {menuData.shop.name}
@@ -678,45 +1059,159 @@ const PublicMenu = () => {
                 </div>
               </div>
 
-              <div className="w-full md:w-72 lg:w-80 relative shrink-0">
-                <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Search items, categories..."
-                  className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-white text-slate-900 placeholder:text-slate-400 text-sm shadow-sm outline-none focus:ring-2 focus:ring-white/40"
-                />
-                {searchTerm && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchTerm("")}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
-                    aria-label="Clear search"
-                  >
-                    <X size={14} />
-                  </button>
-                )}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full md:w-auto shrink-0">
+                <div className="w-full md:w-72 lg:w-80 relative shrink-0">
+                  <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder="Search items, categories..."
+                    className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-white text-slate-900 placeholder:text-slate-400 text-sm shadow-sm outline-none focus:ring-2 focus:ring-white/40"
+                  />
+                  {searchTerm && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchTerm("")}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      aria-label="Clear search"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTrackingError("");
+                    setTrackInput(trackedOrder?.orderNumber || "");
+                    setIsTrackModalOpen(true);
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors shrink-0"
+                >
+                  <Clock size={14} />
+                  <span>Track Order</span>
+                </button>
               </div>
             </div>
           </section>
+
+          {/* Persistent Live Order Status Card (survives page refresh) */}
+          {trackedOrder && (() => {
+            const st = String(trackedOrder.orderStatus || "OPEN").toUpperCase();
+            const steps = [
+              { key: "OPEN", label: "Placed" },
+              { key: "IN_PROGRESS", label: "Preparing" },
+              { key: "READY", label: "Ready" },
+              { key: "COMPLETED", label: "Completed" },
+            ];
+            const activeIdx = st === "CANCELLED"
+              ? -1
+              : st === "SERVED" || st === "COMPLETED"
+                ? 3
+                : st === "READY"
+                  ? 2
+                  : st === "IN_PROGRESS"
+                    ? 1
+                    : 0;
+
+            return (
+              <section className="mb-6 rounded-2xl bg-white border border-indigo-200 shadow-sm p-4 sm:p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-black">
+                      <Clock size={13} />
+                      <span>Order #{trackedOrder.orderNumber}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => copyOrderId(trackedOrder.orderNumber)}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 hover:border-indigo-400 text-[11px] font-bold text-slate-700 cursor-pointer"
+                      title="Copy Order ID"
+                    >
+                      {copiedOrderId ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
+                      <span>{copiedOrderId ? "Copied" : "Copy ID"}</span>
+                    </button>
+                    {trackedOrder.tableNumber && (
+                      <span className="text-xs font-bold text-slate-600">
+                        • Table {trackedOrder.tableNumber}
+                        {Array.isArray(trackedOrder.seatNumbers) && trackedOrder.seatNumbers.length > 0
+                          ? ` (${trackedOrder.seatNumbers.map((s) => `S${s}`).join(", ")})`
+                          : ""}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className={`text-[11px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border ${
+                      st === "CANCELLED"
+                        ? "bg-red-50 text-red-700 border-red-200"
+                        : st === "READY" || st === "COMPLETED" || st === "SERVED"
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : st === "IN_PROGRESS"
+                            ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                            : "bg-amber-50 text-amber-700 border-amber-200"
+                    }`}>
+                      {st === "IN_PROGRESS" ? "Preparing" : st === "OPEN" ? "Order Placed" : st}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => fetchTrackedOrderStatus({ orderId: trackedOrder.orderId, orderNumber: trackedOrder.orderNumber })}
+                      disabled={trackingLoading}
+                      className="p-1.5 rounded-lg border border-slate-200 hover:border-indigo-400 text-slate-600 cursor-pointer disabled:opacity-50"
+                      title="Refresh status"
+                    >
+                      <RefreshCw size={13} className={trackingLoading ? "animate-spin" : ""} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTrackedOrder(null);
+                        if (storageKey) {
+                          try { localStorage.removeItem(storageKey); } catch {}
+                        }
+                      }}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 cursor-pointer"
+                      title="Dismiss tracker"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                </div>
+
+                {st !== "CANCELLED" && (
+                  <div className="grid grid-cols-4 gap-2 pt-1">
+                    {steps.map((step, idx) => {
+                      const done = idx <= activeIdx;
+                      return (
+                        <div key={step.key} className="space-y-1">
+                          <div className={`h-1.5 rounded-full transition-colors ${done ? "bg-indigo-600" : "bg-slate-200"}`} />
+                          <p className={`text-[11px] font-bold text-center ${done ? "text-indigo-700" : "text-slate-400"}`}>
+                            {step.label}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            );
+          })()}
 
           {/* Inline Category Pills at Top of Page */}
           <div className="mb-5 flex items-center gap-2 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <button
               type="button"
               onClick={() => setSelectedCategory("ALL")}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer border ${
-                selectedCategory === "ALL"
-                  ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
-                  : "bg-white text-slate-700 border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50"
-              }`}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer border ${selectedCategory === "ALL"
+                ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                : "bg-white text-slate-700 border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50"
+                }`}
             >
               <span>All</span>
               <span
-                className={`text-[11px] px-1.5 py-0.2 rounded-full tabular-nums ${
-                  selectedCategory === "ALL" ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
-                }`}
+                className={`text-[11px] px-1.5 py-0.2 rounded-full tabular-nums ${selectedCategory === "ALL" ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
+                  }`}
               >
                 {menuData.items.length}
               </span>
@@ -729,17 +1224,15 @@ const PublicMenu = () => {
                   key={cat._id}
                   type="button"
                   onClick={() => setSelectedCategory(cat._id)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer border ${
-                    active
-                      ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
-                      : "bg-white text-slate-700 border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50"
-                  }`}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer border ${active
+                    ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                    : "bg-white text-slate-700 border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50"
+                    }`}
                 >
                   <span className="capitalize">{String(cat.name || "").toLowerCase()}</span>
                   <span
-                    className={`text-[11px] px-1.5 py-0.2 rounded-full tabular-nums ${
-                      active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
-                    }`}
+                    className={`text-[11px] px-1.5 py-0.2 rounded-full tabular-nums ${active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
+                      }`}
                   >
                     {count}
                   </span>
@@ -842,9 +1335,8 @@ const PublicMenu = () => {
                                 type="button"
                                 onClick={() => setActiveOfferIdx(idx)}
                                 aria-label={`Show offer ${idx + 1}`}
-                                className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                                  idx === safeIdx ? "w-4 bg-indigo-600" : "w-1.5 bg-slate-300"
-                                }`}
+                                className={`h-1.5 rounded-full transition-all cursor-pointer ${idx === safeIdx ? "w-4 bg-indigo-600" : "w-1.5 bg-slate-300"
+                                  }`}
                               />
                             ))}
                           </div>
@@ -883,11 +1375,10 @@ const PublicMenu = () => {
               <p className="text-sm font-medium text-slate-500">No items match your search.</p>
             </div>
           ) : (
-            <div className={`grid gap-4 ${
-              cartSummary.totalItems > 0
-                ? "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
-                : "grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5"
-            }`}>
+            <div className={`grid gap-4 ${cartSummary.totalItems > 0
+              ? "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+              : "grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5"
+              }`}>
               {filteredItems.map((item) => {
                 const hasVariants = Array.isArray(item.portionPricing) && item.portionPricing.length > 0;
                 const baseCartKey = getCartKey(item._id);
@@ -897,11 +1388,10 @@ const PublicMenu = () => {
                   <div
                     key={item._id}
                     aria-disabled={item.isOutOfStock ? "true" : undefined}
-                    className={`rounded-xl border bg-white overflow-hidden flex flex-col justify-between transition-shadow ${
-                      item.isOutOfStock
-                        ? "border-slate-200 opacity-55 grayscale cursor-not-allowed select-none"
-                        : "border-slate-200 hover:shadow-md"
-                    }`}
+                    className={`rounded-xl border bg-white overflow-hidden flex flex-col justify-between transition-shadow ${item.isOutOfStock
+                      ? "border-slate-200 opacity-55 grayscale cursor-not-allowed select-none"
+                      : "border-slate-200 hover:shadow-md"
+                      }`}
                   >
                     <div>
                       <div className="relative h-40 w-full bg-slate-100 overflow-hidden">
@@ -947,9 +1437,8 @@ const PublicMenu = () => {
                             return (
                               <div
                                 key={idx}
-                                className={`flex items-center justify-between gap-2 py-1 text-xs ${
-                                  disabled ? "text-slate-400 line-through" : "text-slate-800"
-                                }`}
+                                className={`flex items-center justify-between gap-2 py-1 text-xs ${disabled ? "text-slate-400 line-through" : "text-slate-800"
+                                  }`}
                               >
                                 <div className="min-w-0">
                                   <span className="font-medium">{p.name}</span>
@@ -1038,7 +1527,9 @@ const PublicMenu = () => {
 
         {/* Desktop Right-Side Order Panel */}
         {cartSummary.totalItems > 0 && (
-          <aside className="hidden lg:flex w-96 shrink-0 bg-white border-l border-slate-200 flex-col sticky top-[112px] h-[calc(100vh-112px)]">
+          <aside className={`hidden lg:flex w-96 shrink-0 bg-white border-l border-slate-200 flex-col sticky transition-all duration-300 ${
+            isScrolled ? "top-[69px] h-[calc(100vh-69px)]" : "top-0 h-screen"
+          }`}>
             <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
               <div>
                 <h2 className="text-base font-bold text-slate-900">Your Order</h2>
@@ -1117,14 +1608,39 @@ const PublicMenu = () => {
             <div>
               <h2 className="text-lg font-bold text-slate-900">Order placed</h2>
               <p className="text-xs text-slate-500 mt-1">
-                Thank you, {confirmedOrder.customer?.name}. Your order has been received by {menuData.shop.name}.
+                Thank you{confirmedOrder.customer?.name ? `, ${confirmedOrder.customer.name}` : ""}. Your order has been received by {menuData.shop.name}.
               </p>
             </div>
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Order #</span>
-                <span className="text-slate-900 font-semibold">{confirmedOrder.orderNumber}</span>
+              {confirmedOrder.tableNumber && (
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Table</span>
+                  <span className="text-indigo-700 font-bold">Table {confirmedOrder.tableNumber}</span>
+                </div>
+              )}
+              {Array.isArray(confirmedOrder.seatNumbers) && confirmedOrder.seatNumbers.length > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Seats</span>
+                  <span className="text-indigo-700 font-bold">{confirmedOrder.seatNumbers.map((s) => `S${s}`).join(", ")}</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Order ID</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-slate-900 font-black">{confirmedOrder.orderNumber}</span>
+                  <button
+                    type="button"
+                    onClick={() => copyOrderId(confirmedOrder.orderNumber)}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 hover:border-indigo-400 text-[11px] font-bold text-indigo-600 cursor-pointer"
+                  >
+                    {copiedOrderId ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
+                    <span>{copiedOrderId ? "Copied" : "Copy"}</span>
+                  </button>
+                </div>
               </div>
+              <p className="text-[11px] text-slate-500 text-left pt-1">
+                Save this Order ID to check your live order status anytime, even after refreshing.
+              </p>
               {confirmedOrder.invoiceNumber && (
                 <div className="flex justify-between">
                   <span className="text-slate-500">Invoice #</span>
@@ -1200,6 +1716,72 @@ const PublicMenu = () => {
             >
               Got it
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Track Order Modal */}
+      {isTrackModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
+          onClick={() => !trackingLoading && setIsTrackModalOpen(false)}
+        >
+          <div
+            className="bg-white w-full max-w-sm rounded-2xl shadow-xl p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Track Your Order</h3>
+                <p className="text-xs text-slate-500">Enter your Order ID (e.g. ORD-00019)</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => !trackingLoading && setIsTrackModalOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {trackingError && (
+              <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-center gap-2">
+                <AlertCircle size={14} className="shrink-0" />
+                <span>{trackingError}</span>
+              </div>
+            )}
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const cleaned = trackInput.trim();
+                if (!cleaned) {
+                  setTrackingError("Please enter your Order ID.");
+                  return;
+                }
+                const found = await fetchTrackedOrderStatus({ orderNumber: cleaned });
+                if (found) {
+                  setIsTrackModalOpen(false);
+                }
+              }}
+              className="space-y-3"
+            >
+              <input
+                type="text"
+                value={trackInput}
+                onChange={(e) => setTrackInput(e.target.value)}
+                placeholder="ORD-00019"
+                className="w-full px-3 py-2.5 rounded-xl bg-white border border-slate-300 focus:border-indigo-500 text-sm text-slate-900 font-semibold uppercase outline-none"
+              />
+              <button
+                type="submit"
+                disabled={trackingLoading}
+                className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {trackingLoading && <Loader2 size={14} className="animate-spin" />}
+                <span>{trackingLoading ? "Checking..." : "Check Status"}</span>
+              </button>
+            </form>
           </div>
         </div>
       )}

@@ -222,6 +222,40 @@ export async function sendSilentPrintJob({ printer, html, title, type = 'bill', 
   }
 }
 
+async function sendCategoryKotJob({ items = [], meta = {}, kotPrintingMode = 'category', branchId = null }) {
+  try {
+    const activeBranchId = branchId || localStorage.getItem('pos_branchId') || null;
+    const res = await api.post('/print/kot', {
+      branchId: activeBranchId || undefined,
+      kotPrintingMode,
+      meta,
+      items: (items || []).map((it) => ({
+        itemId: it.itemId || it._id || it.id || undefined,
+        itemName: it.name || it.itemName || 'Item',
+        quantity: Number(it.qty ?? it.quantity) || 1,
+        notes: it.notes || '',
+        variant: it.variant || '',
+      })),
+    });
+    const data = res?.data || {};
+    if (data.skipped) {
+      toast.error(data.message || 'No print station configured for KOT');
+      return false;
+    }
+    const stationNames = (data.stationsUsed || []).map((s) => s.stationName).filter(Boolean).join(', ');
+    toast.success(`🖨️ KOT routed${stationNames ? ` to ${stationNames}` : ''}!`, {
+      id: 'print-silent-kot',
+      duration: 3000,
+    });
+    return true;
+  } catch (err) {
+    const errMsg = err?.response?.data?.message || err?.message || 'Category KOT print error';
+    console.warn('Category KOT dispatch error:', errMsg);
+    toast.error(`Print failed: ${errMsg}`, { id: 'print-err-kot', duration: 4000 });
+    return false;
+  }
+}
+
 export function isMobileDevice() {
   if (typeof window === 'undefined' || !window.navigator) return false;
   return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || '');
@@ -243,6 +277,21 @@ export function printHtml({ title = "", html, printerType = 'bill', branchId = n
   const isNetworkPrinter = targetPrinter?.connectionType === 'lan' || targetPrinter?.connectionType === 'wifi';
   const hasValidIp = Boolean(targetPrinter?.ip && targetPrinter.ip.trim().length > 0);
   const isBrowserPreviewMode = hwSettings?.printMode === 'browser';
+
+  const kotMode = hwSettings?.kotPrintingMode || 'single';
+  const isCategoryKotMode = printerType === 'kot' && (kotMode === 'category' || kotMode === 'category_master');
+
+  if (!forceBrowser && !isBrowserPreviewMode && isCategoryKotMode) {
+    sendCategoryKotJob({
+      items,
+      meta,
+      kotPrintingMode: kotMode,
+      branchId,
+    }).catch((err) => {
+      console.warn('Category KOT dispatch error:', err);
+    });
+    return true;
+  }
 
   // Dispatch via cloud relay / LAN socket if:
   // 1) Print Preview Dialog mode is NOT explicitly selected (printMode !== 'browser'), AND

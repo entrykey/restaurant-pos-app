@@ -35,6 +35,7 @@ import {
     Receipt,
     Coins,
     Calculator,
+    QrCode,
 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ROUTE_ACCESS, ROUTE_KEYS_ORDER, getFirstAllowedPath } from "../constants/routeAccess";
@@ -127,6 +128,7 @@ const Sidebar = ({
         const ROOTS = new Set([
             "dashboard",
             "dininghall",
+            "dining-orders",
             "takeaway",
             "wholesale",
             "online-orders",
@@ -289,6 +291,11 @@ const Sidebar = ({
             icon: Utensils, label: "Dining Hall", shortLabel: "Dining",
             onClick: () => { setView("tables"); setIsTakeaway(false); goTo("/dininghall"); },
             isActive: checkActive(view, "DINING", "tables") || (checkActive(view, "order") && !isTakeaway)
+        },
+        DINING_ORDERS: {
+            icon: QrCode, label: "Dining Orders", shortLabel: "QR Orders",
+            onClick: () => { setView("dining-orders"); goTo("/dining-orders"); },
+            isActive: checkActive(view, "dining-orders", "DINING_ORDERS")
         },
         TAKEAWAY: {
             icon: ShoppingBag, label: "Takeaway", shortLabel: "Takeaway",

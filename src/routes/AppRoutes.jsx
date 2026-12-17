@@ -10,6 +10,7 @@ import {
   buildPermissionKey,
 } from "../config/permissionStructure";
 import DiningHall from "../pages/DiningHall/DiningHall";
+import DiningOrders from "../pages/DiningOrders/DiningOrders";
 import TakeawayOrder from "../pages/Takeaway/TakeawayOrder";
 import OnlineOrders from "../pages/OnlineOrders/OnlineOrders";
 import Reservations from "../pages/Reservations/Reservations";
@@ -306,6 +307,14 @@ const AppRoutes = (props) => {
         />
 
         {/* New specific route for dining hall */}
+        <Route
+          path={`${prefix}/dining-orders`}
+          element={
+            <ProtectedRoute routeKey="DINING_ORDERS">
+              <DiningOrders />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path={`${prefix}/dininghall`}
           element={
@@ -885,7 +894,7 @@ const AppRoutes = (props) => {
               const segs = String(location.pathname || "/").split("/").filter(Boolean);
               const first = segs[0];
               const ROOT_SEGMENTS = new Set([
-                "dashboard", "dininghall", "takeaway", "wholesale", "online-orders",
+                "dashboard", "dininghall", "dining-orders", "takeaway", "wholesale", "online-orders",
                 "delivery-management", "delivery-settlement", "reservations", "kds",
                 "inventory", "reports", "settings", "staff", "organization", "suppliers",
                 "parties", "service", "purchases", "business-types", "shop-management",

@@ -219,6 +219,7 @@ function buildPermissionsWithLabels() {
     r(MODULES.RESERVATIONS, "reservation", "manage", "Manage Reservations"),
     r(MODULES.RESERVATIONS, "reservation", "creating", "Create Reservations"),
     r(MODULES.INVENTORY, "inventory", "manage", "Manage Inventory"),
+    r(MODULES.INVENTORY, "inventory", "image", "Upload Item Image"),
     r(MODULES.SETTINGS, "settings", "manage", "Manage Settings"),
     r(MODULES.SETTINGS, "settings", "appearence_settings", "Appearance Settings"),
     r(MODULES.SETTINGS, "barcode-bill", "MANAGE", "Barcode & Bill Settings"),
