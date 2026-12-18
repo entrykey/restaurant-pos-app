@@ -165,11 +165,6 @@ const BillA4Preview = ({ fmt }) => {
                 <div className="border rounded-lg p-2 w-40 space-y-1">
                     <div className="flex justify-between"><span>Subtotal</span><span>420</span></div>
                     {fmt.includeOffers !== false && <div className="flex justify-between text-green-600"><span>Offer</span><span>-20</span></div>}
-                    <div className="flex justify-between"><span>Tax</span><span>20.00</span></div>
-                    {fmt.includeTaxBreakdown !== false && <>
-                        <div className="flex justify-between text-gray-500 pl-2"><span>CGST</span><span>10.00</span></div>
-                        <div className="flex justify-between text-gray-500 pl-2"><span>SGST</span><span>10.00</span></div>
-                    </>}
                     <div className="flex justify-between font-black border-t pt-1"><span>Total</span><span>420</span></div>
                 </div>
                 {fmt.includeUpiCode && <UpiQrPreview upiId={d.upiId} payeeName={d.payeeName} amount={d.billTotal} size={64} />}

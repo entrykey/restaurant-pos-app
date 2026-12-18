@@ -308,7 +308,7 @@ export const DiningProvider = ({ children }) => {
 
                     const shouldPreserveLocalOrder =
                         (hasLocalPending || (isRecentlyEditedLocally && !nextHasBackendOrder)) &&
-                        (prevItemsCount > 0 || isRecentlyEditedLocally) &&
+                        prevItemsCount > 0 &&
                         (isSameBackendOrder || !nextHasBackendOrder || prevItemsCount !== nextItemsCount);
 
                     if (!shouldPreserveLocalOrder) {
@@ -319,18 +319,17 @@ export const DiningProvider = ({ children }) => {
                         };
                     }
 
-                    const isClearedLocally = prevItemsCount === 0 && isRecentlyEditedLocally;
                     return {
                         ...nextTable,
-                        status: isClearedLocally ? 'available' : 'occupied',
-                        startTime: isClearedLocally ? null : (prevTable.startTime ?? nextTable.startTime ?? (nextOrder?.createdAt ? new Date(nextOrder.createdAt).getTime() : null)),
+                        status: 'occupied',
+                        startTime: prevTable.startTime ?? nextTable.startTime ?? (nextOrder?.createdAt ? new Date(nextOrder.createdAt).getTime() : null),
                         order: {
                             ...nextOrder,
                             ...prevOrder,
                             items: prevOrder.items,
                             orderId: nextOrder?.orderId ?? prevOrder?.orderId,
                             orderNumber: nextOrder?.orderNumber ?? prevOrder?.orderNumber,
-                            grandTotal: isClearedLocally ? 0 : (nextOrder?.grandTotal ?? prevOrder?.grandTotal),
+                            grandTotal: nextOrder?.grandTotal ?? prevOrder?.grandTotal,
                             createdBy: nextOrder?.createdBy ?? prevOrder.createdBy,
                             managedBy: nextOrder?.managedBy ?? prevOrder.managedBy,
                             servedBy: nextOrder?.servedBy ?? prevOrder.servedBy,
@@ -339,7 +338,6 @@ export const DiningProvider = ({ children }) => {
                             kotStatus: nextOrder?.kotStatus ?? prevOrder?.kotStatus,
                             kotSentAt: nextOrder?.kotSentAt ?? prevOrder?.kotSentAt,
                             _localDraftPending: true,
-                            _localUpdatedAt: prevOrder._localUpdatedAt,
                         },
                     };
                 });

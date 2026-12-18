@@ -337,13 +337,6 @@ function resolveGstBreakdown(totals, extraInfo) {
       igst: Number(tb.igst) || 0,
     };
   }
-  if (Number(totals?.cgst) > 0 || Number(totals?.sgst) > 0 || Number(totals?.igst) > 0) {
-    return {
-      cgst: Number(totals?.cgst) || 0,
-      sgst: Number(totals?.sgst) || 0,
-      igst: Number(totals?.igst) || 0,
-    };
-  }
   const taxAmt = Number(totals?.taxAmount) || 0;
   const taxSys = String(extraInfo?.taxSystem || 'GST').toUpperCase();
   if (taxAmt > 0 && taxSys === 'GST') {
@@ -536,7 +529,7 @@ export function printBill({
     : "";
 
   const gstBreakdown = resolveGstBreakdown(totals, extraInfo);
-  const taxBreakdownHtml = (formatSettings.includeTaxBreakdown !== false || Boolean(gstBreakdown)) && gstBreakdown ? `
+  const taxBreakdownHtml = formatSettings.includeTaxBreakdown !== false && gstBreakdown ? `
         ${gstBreakdown.cgst > 0 ? `<div class="row tiny muted" style="padding-left: 10px;"><span>CGST</span><span>${escapeHtml(formatCurrency(gstBreakdown.cgst))}</span></div>` : ""}
         ${gstBreakdown.sgst > 0 ? `<div class="row tiny muted" style="padding-left: 10px;"><span>SGST</span><span>${escapeHtml(formatCurrency(gstBreakdown.sgst))}</span></div>` : ""}
         ${gstBreakdown.igst > 0 ? `<div class="row tiny muted" style="padding-left: 10px;"><span>IGST</span><span>${escapeHtml(formatCurrency(gstBreakdown.igst))}</span></div>` : ""}
@@ -890,8 +883,8 @@ export function getBillA4Html({
           ${(totals?.discountAmount ?? 0) ? `<div class="row"><span>Discount</span><span>- ${escapeHtml(formatCurrency(totals.discountAmount))}</span></div>` : ""}
           <div class="row"><span>Tax</span><span>${escapeHtml(formatCurrency(totals?.taxAmount ?? 0))}</span></div>
           ${(() => {
-            const gb = resolveGstBreakdown(totals, extraInfo);
-            if (!gb || (formatSettings.includeTaxBreakdown === false && gb.cgst === 0 && gb.sgst === 0 && gb.igst === 0)) return '';
+            const gb = formatSettings.includeTaxBreakdown !== false ? resolveGstBreakdown(totals, extraInfo) : null;
+            if (!gb) return '';
             return [
               gb.cgst > 0 ? `<div class="row" style="font-size: 10px; color: #888; padding-left: 12px;"><span>CGST</span><span>${escapeHtml(formatCurrency(gb.cgst))}</span></div>` : '',
               gb.sgst > 0 ? `<div class="row" style="font-size: 10px; color: #888; padding-left: 12px;"><span>SGST</span><span>${escapeHtml(formatCurrency(gb.sgst))}</span></div>` : '',

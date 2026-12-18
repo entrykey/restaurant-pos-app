@@ -1362,43 +1362,10 @@ const InlineReviewBill = ({
                                     />
                                 </div>
 
-                                {/* Tax + GST Breakdown */}
-                                <div className="space-y-1">
-                                    <div className="flex justify-between font-bold">
-                                        <span className={theme.textMuted}>Tax</span>
-                                        <span className={theme.textPrimary}>{formatCurrency(billDetails.taxAmount)}</span>
-                                    </div>
-                                    {(() => {
-                                        const taxAmt = Number(billDetails.taxAmount) || 0;
-                                        if (taxAmt <= 0) return null;
-                                        const tb = billDetails.taxBreakdown || {};
-                                        const hasExplicit = Number(tb.cgst) > 0 || Number(tb.sgst) > 0 || Number(tb.igst) > 0;
-                                        const cgst = hasExplicit ? (Number(tb.cgst) || 0) : Math.round((taxAmt / 2) * 100) / 100;
-                                        const sgst = hasExplicit ? (Number(tb.sgst) || 0) : Math.round((taxAmt - cgst) * 100) / 100;
-                                        const igst = hasExplicit ? (Number(tb.igst) || 0) : 0;
-                                        return (
-                                            <div className={`pl-3 space-y-0.5 text-[11px] font-semibold ${theme.textMuted}`}>
-                                                {cgst > 0 && (
-                                                    <div className="flex justify-between">
-                                                        <span>CGST</span>
-                                                        <span>{formatCurrency(cgst)}</span>
-                                                    </div>
-                                                )}
-                                                {sgst > 0 && (
-                                                    <div className="flex justify-between">
-                                                        <span>SGST</span>
-                                                        <span>{formatCurrency(sgst)}</span>
-                                                    </div>
-                                                )}
-                                                {igst > 0 && (
-                                                    <div className="flex justify-between">
-                                                        <span>IGST</span>
-                                                        <span>{formatCurrency(igst)}</span>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        );
-                                    })()}
+                                {/* Tax */}
+                                <div className="flex justify-between font-bold">
+                                    <span className={theme.textMuted}>Tax</span>
+                                    <span className={theme.textPrimary}>{formatCurrency(billDetails.taxAmount)}</span>
                                 </div>
 
                                 {/* Round Off Toggle */}
