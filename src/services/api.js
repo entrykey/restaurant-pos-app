@@ -129,8 +129,8 @@ api.interceptors.response.use(
                 const baseUrl = api.defaults.baseURL || process.env.REACT_APP_API_URL || 'http://localhost:8000/api';
                 const cleanBaseUrl = String(baseUrl).replace(/\/+$/, '');
 
-                const rs = await axios.post(`${cleanBaseUrl}/auth/refresh`, 
-                    { refreshToken: storedRefreshToken }, 
+                const rs = await axios.post(`${cleanBaseUrl}/auth/refresh`,
+                    { refreshToken: storedRefreshToken },
                     { withCredentials: true }
                 );
 
@@ -806,8 +806,8 @@ export const payrollService = {
     },
     getPayroll: async (month, shopId) => {
         try {
-            const response = await api.get('/payroll', { 
-                params: { month, shopId } 
+            const response = await api.get('/payroll', {
+                params: { month, shopId }
             });
             return response.data;
         } catch (error) {
