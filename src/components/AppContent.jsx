@@ -680,8 +680,8 @@ const AppContent = () => {
     const lastDraftSignatureRef = useRef("");
     const tableDraftSyncTimeoutRef = useRef(null);
     const tableDraftSyncInFlightRef = useRef(false);
-    const lastTableDraftSignatureRef = useRef("");
-    const tableDraftOrderIdRef = useRef(null);
+    const lastTableDraftSignaturesRef = useRef(new Map());
+    const tableDraftOrderIdsRef = useRef(new Map());
 
     // Customization State
     const [customizingItem, setCustomizingItem] = useState(null);
@@ -1418,17 +1418,15 @@ const AppContent = () => {
         currentUser?._id
     ]);
 
-    // Keep draft order id in sync when opening an occupied table
+    // Keep per-table draft order id in sync when opening an occupied table
     useEffect(() => {
-        if (!tableId) {
-            tableDraftOrderIdRef.current = null;
-            return;
-        }
+        if (!tableId) return;
+        const syncTableId = String(tableId);
         const table = tables.find(
-            (t) => String(t.id) === String(tableId) || String(t._id) === String(tableId)
+            (t) => String(t.id) === syncTableId || String(t._id) === syncTableId
         );
         if (table?.order?.orderId) {
-            tableDraftOrderIdRef.current = table.order.orderId;
+            tableDraftOrderIdsRef.current.set(syncTableId, table.order.orderId);
         }
     }, [tableId, tables]);
 
@@ -1444,13 +1442,14 @@ const AppContent = () => {
 
         if (!shouldSyncTableDraft) return;
 
+        const syncTableId = String(tableId);
         const table = tables.find(
-            (t) => String(t.id) === String(tableId) || String(t._id) === String(tableId)
+            (t) => String(t.id) === syncTableId || String(t._id) === syncTableId
         );
         const tableOrder = table?.order || { items: [] };
 
-        const signature = buildTableDraftSignature({ tableId, tableOrder });
-        if (signature === lastTableDraftSignatureRef.current) return;
+        const signature = buildTableDraftSignature({ tableId: syncTableId, tableOrder });
+        if (signature === lastTableDraftSignaturesRef.current.get(syncTableId)) return;
 
         if (tableDraftSyncTimeoutRef.current) {
             clearTimeout(tableDraftSyncTimeoutRef.current);
@@ -1461,20 +1460,21 @@ const AppContent = () => {
             tableDraftSyncInFlightRef.current = true;
             try {
                 const orderItems = tableOrder?.items || [];
+                const existingTableDraftId = tableOrder?.orderId || tableDraftOrderIdsRef.current.get(syncTableId) || null;
 
                 if (orderItems.length === 0) {
-                    if (tableOrder?.orderId) {
-                        await orderService.updateStatus(tableOrder.orderId, { status: "CANCELLED" });
-                        tableDraftOrderIdRef.current = null;
+                    if (existingTableDraftId) {
+                        await orderService.updateStatus(existingTableDraftId, { status: "CANCELLED" });
+                        tableDraftOrderIdsRef.current.delete(syncTableId);
                         setTables((prev) =>
                             prev.map((t) => {
-                                const match = String(t.id) === String(tableId) || String(t._id) === String(tableId);
+                                const match = String(t.id) === syncTableId || String(t._id) === syncTableId;
                                 if (!match) return t;
                                 return { ...t, status: "available", order: null, startTime: null };
                             })
                         );
                     }
-                    lastTableDraftSignatureRef.current = signature;
+                    lastTableDraftSignaturesRef.current.set(syncTableId, signature);
                     return;
                 }
 
@@ -1512,7 +1512,7 @@ const AppContent = () => {
                     payload.managedBy = currentUser?._id;
                 }
 
-                let nextOrderId = tableOrder?.orderId || tableDraftOrderIdRef.current;
+                let nextOrderId = tableOrder?.orderId || tableDraftOrderIdsRef.current.get(syncTableId) || null;
                 let createdOrderNumber = tableOrder?.orderNumber || null;
                 let savedOrder = null;
                 if (nextOrderId) {
@@ -1527,10 +1527,10 @@ const AppContent = () => {
                 }
 
                 if (nextOrderId) {
-                    tableDraftOrderIdRef.current = nextOrderId;
+                    tableDraftOrderIdsRef.current.set(syncTableId, nextOrderId);
                     setTables((prev) =>
                         prev.map((t) => {
-                            const match = String(t.id) === String(tableId) || String(t._id) === String(tableId);
+                            const match = String(t.id) === syncTableId || String(t._id) === syncTableId;
                             if (!match) return t;
                             return {
                                 ...t,
@@ -1553,7 +1553,7 @@ const AppContent = () => {
                     );
                 }
 
-                lastTableDraftSignatureRef.current = signature;
+                lastTableDraftSignaturesRef.current.set(syncTableId, signature);
             } catch (error) {
                 console.error("Live table draft sync failed:", error);
             } finally {
@@ -1840,8 +1840,8 @@ const AppContent = () => {
                             ...t,
                             status: newItems.length > 0 ? "occupied" : "available",
                             order: newItems.length > 0
-                                ? withStaffTracking({ ...t.order, items: newItems, isSentToKOT: t.order?.isSentToKOT || false, _localDraftPending: true })
-                                : null,
+                                ? withStaffTracking({ ...t.order, items: newItems, isSentToKOT: t.order?.isSentToKOT || false, _localDraftPending: true, _localUpdatedAt: Date.now() })
+                                : (t.order?.orderId ? { orderId: t.order.orderId, items: [], _localDraftPending: true, _localUpdatedAt: Date.now() } : null),
                         };
                     }
                     return t;
@@ -1949,8 +1949,8 @@ const AppContent = () => {
                             ...t,
                             status: newItems.length > 0 ? "occupied" : "available",
                             order: newItems.length > 0
-                                ? withStaffTracking({ ...t.order, items: newItems, isSentToKOT: t.order?.isSentToKOT || false, _localDraftPending: true })
-                                : null,
+                                ? withStaffTracking({ ...t.order, items: newItems, isSentToKOT: t.order?.isSentToKOT || false, _localDraftPending: true, _localUpdatedAt: Date.now() })
+                                : (t.order?.orderId ? { orderId: t.order.orderId, items: [], _localDraftPending: true, _localUpdatedAt: Date.now() } : null),
                         };
                     }
                     return t;
