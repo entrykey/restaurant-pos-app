@@ -11,6 +11,7 @@ import { tableMergeService } from "../../services/api";
 import CommonDialog from "../../components/modals/CommonDialog";
 import { toast } from "react-hot-toast";
 import { useTakeaway } from "../Takeaway/TakeawayContext";
+import { useDining } from "./DiningContext";
 import { getDefaultSeatPositions, renderTableShape } from "../TableManagement/components/TableVisualPreview";
 
 const DiningHall = ({
@@ -34,6 +35,8 @@ const DiningHall = ({
   const navigate = useNavigate();
   const { can } = usePermission();
   const { addTableTab, setTableId, activateSaleTab } = useTakeaway();
+  const diningCtx = useDining();
+  const acknowledgeTableQrOrder = diningCtx?.acknowledgeTableQrOrder;
   const [selectedCategoryId, setSelectedCategoryId] = useState('all');
 
   // Modal State
@@ -478,6 +481,9 @@ const DiningHall = ({
       }
     } else {
       // Normal Navigation Logic
+      if (table.order?.hasUnreadQrActivity && table.order?.orderId && acknowledgeTableQrOrder) {
+        acknowledgeTableQrOrder(table.order.orderId);
+      }
       const tableName = table.tableNumber ? `Table ${table.tableNumber}` : table.name || "Table";
       
       if (table.parentTableId) {

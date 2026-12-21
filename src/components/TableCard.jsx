@@ -130,6 +130,21 @@ const TableCard = ({
       {/* Middle: Status Badges & Reservation Actions */}
       <div className="flex-1 flex flex-col gap-2 mt-2">
         <div className="flex flex-wrap items-center gap-2">
+          {table.order?.hasUnreadQrActivity && (
+            <div className="bg-red-500 text-white px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow-md animate-pulse border border-red-400">
+              <span className="w-1.5 h-1.5 bg-white rounded-full animate-ping" />
+              <span>{table.order.qrActivityType === 'ADDON' ? 'New Add-on' : 'New Order'}</span>
+            </div>
+          )}
+
+          {table.order?.orderSource === 'QR_MENU' && (
+            <div className="bg-white/20 text-white px-2 py-1 rounded-lg text-[9px] font-black uppercase tracking-wider border border-white/20">
+              QR{Array.isArray(table.order.seatNumbers) && table.order.seatNumbers.length > 0
+                ? ` • ${table.order.seatNumbers.map((s) => `S${s}`).join(', ')}`
+                : ''}
+            </div>
+          )}
+
           {table.order?.kotStatus === 'preparing' && (
             <div className="bg-orange-400 text-white px-2 py-1 rounded-lg text-[9px] font-black uppercase tracking-wider flex items-center gap-1 shadow-md animate-pulse border border-orange-500/20">
               <div className="w-1 h-1 bg-white rounded-full animate-ping" />

@@ -244,6 +244,7 @@ const KDS = ({
         try {
             await kdsService.updateKOTStatus(kotId, status, estimatedTime);
             fetchKOTs(true);
+            window.dispatchEvent(new Event("kds-updated"));
         } catch (error) {
             console.error("Failed to update KOT status:", error);
             alert("Failed to update status. Please try again.");

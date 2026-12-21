@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
-import { Search, X, Plus, Minus, ShoppingCart, Check, Loader2, AlertCircle, ChevronLeft, ChevronRight, Tag, Info, ArrowRight, Copy, RefreshCw, Clock } from "lucide-react";
+import { Search, X, Plus, Minus, ShoppingCart, Check, Loader2, AlertCircle, ChevronLeft, ChevronRight, Tag, Info, ArrowRight, Copy, RefreshCw, Clock, Wallet, ExternalLink } from "lucide-react";
 import { getResolvedCloudApiUrl } from "../utils/printBridgeInstaller";
 import { DEFAULT_ITEM_IMAGE, getBingImage } from "../utils/getImage";
 import { getDefaultSeatPositions, renderTableShape } from "./TableManagement/components/TableVisualPreview";
@@ -22,9 +22,49 @@ const CURRENCY_SYMBOLS = {
 
 const getCartKey = (itemId, portionName = "") => `${itemId}__${portionName || "BASE"}`;
 
+const buildUpiPaymentLinks = ({ upiId, shopName, amount, orderNumber, currency }) => {
+  const cleanUpi = String(upiId || "").trim();
+  const numericAmt = Number(amount || 0);
+  if (!cleanUpi || !Number.isFinite(numericAmt) || numericAmt <= 0) return null;
+
+  const pa = encodeURIComponent(cleanUpi);
+  const pn = encodeURIComponent(String(shopName || "Shop").trim().slice(0, 50));
+  const am = numericAmt.toFixed(2);
+  const cu = encodeURIComponent(String(currency || "INR").trim().toUpperCase());
+  const tn = encodeURIComponent(`Order ${orderNumber || ""}`.trim());
+  const query = `pa=${pa}&pn=${pn}&am=${am}&cu=${cu}&tn=${tn}`;
+
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
+  const isAndroid = /android/i.test(ua);
+  const isIOS = /iphone|ipad|ipod/i.test(ua);
+
+  const gpayUrl = isAndroid
+    ? `intent://pay?${query}#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;end`
+    : isIOS
+      ? `gpay://upi/pay?${query}`
+      : `tez://upi/pay?${query}`;
+
+  const phonepeUrl = isAndroid
+    ? `intent://pay?${query}#Intent;scheme=upi;package=com.phonepe.app;end`
+    : `phonepe://pay?${query}`;
+
+  const paytmUrl = isAndroid
+    ? `intent://pay?${query}#Intent;scheme=upi;package=net.one97.paytm;end`
+    : `paytmmp://pay?${query}`;
+
+  return {
+    upiId: cleanUpi,
+    amount: am,
+    anyUpi: `upi://pay?${query}`,
+    gpay: gpayUrl,
+    phonepe: phonepeUrl,
+    paytm: paytmUrl,
+  };
+};
+
 const PublicMenu = () => {
   const { shopId } = useParams();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const branchId = searchParams.get("branchId") || "";
   const tableId = searchParams.get("tableId") || "";
   const tableNumber = searchParams.get("tableNumber") || "";
@@ -87,6 +127,7 @@ const PublicMenu = () => {
   const [trackingLoading, setTrackingLoading] = useState(false);
   const [trackingError, setTrackingError] = useState("");
   const [copiedOrderId, setCopiedOrderId] = useState(false);
+  const [copiedUpiId, setCopiedUpiId] = useState(false);
 
   const apiBase = useMemo(
     () => (process.env.REACT_APP_API_URL || getResolvedCloudApiUrl()).replace(/\/+$/, ""),
@@ -100,6 +141,13 @@ const PublicMenu = () => {
     navigator.clipboard?.writeText(String(orderNum));
     setCopiedOrderId(true);
     setTimeout(() => setCopiedOrderId(false), 2000);
+  };
+
+  const copyUpiId = (upi) => {
+    if (!upi) return;
+    navigator.clipboard?.writeText(String(upi));
+    setCopiedUpiId(true);
+    setTimeout(() => setCopiedUpiId(false), 2000);
   };
 
   const fetchTrackedOrderStatus = useCallback(async ({ orderId: oid, orderNumber: oNum } = {}, silent = false) => {
@@ -118,6 +166,11 @@ const PublicMenu = () => {
         throw new Error(data.message || "Order not found");
       }
       setTrackedOrder(data);
+      if (data?.orderNumber) {
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.set("track", String(data.orderNumber));
+        setSearchParams(nextParams, { replace: true });
+      }
       if (storageKey) {
         try {
           localStorage.setItem(storageKey, JSON.stringify({ orderId: data.orderId, orderNumber: data.orderNumber }));
@@ -383,6 +436,11 @@ const PublicMenu = () => {
     );
   };
 
+  const hasActiveTrackedOrder = Boolean(
+    trackedOrder?.orderId &&
+    !["COMPLETED", "CANCELLED"].includes(String(trackedOrder.orderStatus || "").toUpperCase())
+  );
+
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
     setOrderError("");
@@ -410,6 +468,8 @@ const PublicMenu = () => {
           tableNumber: tableNumber || menuData.table?.tableNumber || undefined,
           tableBookingMode: tableId ? tableBookingMode : undefined,
           seatNumbers: tableId && tableBookingMode === "SEATS" ? selectedSeats : undefined,
+          existingOrderId: hasActiveTrackedOrder ? trackedOrder.orderId : undefined,
+          existingOrderNumber: hasActiveTrackedOrder ? trackedOrder.orderNumber : undefined,
           customerName: cleanName || undefined,
           customerPhone: cleanPhone || undefined,
           notes: orderNotes.trim() || undefined,
@@ -437,6 +497,11 @@ const PublicMenu = () => {
         grandTotal: data.grandTotal,
         offerDiscountTotal: data.offerDiscountTotal || 0,
       });
+      if (data?.orderNumber) {
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.set("track", String(data.orderNumber));
+        setSearchParams(nextParams, { replace: true });
+      }
       if (storageKey && (data.orderId || data.orderNumber)) {
         try {
           localStorage.setItem(storageKey, JSON.stringify({ orderId: data.orderId, orderNumber: data.orderNumber }));
@@ -810,13 +875,23 @@ const PublicMenu = () => {
           <span className="text-lg font-bold text-slate-900 tabular-nums">{formatPrice(finalCartTotal)}</span>
         </div>
 
+        {hasActiveTrackedOrder && (
+          <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-semibold flex items-center justify-between gap-2">
+            <span>Adding to active order <strong>#{trackedOrder.orderNumber}</strong></span>
+          </div>
+        )}
+
         <button
           type="submit"
           disabled={placingOrder || cart.length === 0}
           className="w-full py-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer transition-colors"
         >
           {placingOrder && <Loader2 size={16} className="animate-spin" />}
-          {placingOrder ? "Placing Order..." : `Place Order • ${formatPrice(finalCartTotal)}`}
+          {placingOrder
+            ? "Placing Order..."
+            : hasActiveTrackedOrder
+              ? `Add to Order #${trackedOrder.orderNumber} • ${formatPrice(finalCartTotal)}`
+              : `Place Order • ${formatPrice(finalCartTotal)}`}
         </button>
       </div>
     </form>
@@ -1167,6 +1242,9 @@ const PublicMenu = () => {
                       type="button"
                       onClick={() => {
                         setTrackedOrder(null);
+                        const nextParams = new URLSearchParams(searchParams);
+                        nextParams.delete("track");
+                        setSearchParams(nextParams, { replace: true });
                         if (storageKey) {
                           try { localStorage.removeItem(storageKey); } catch {}
                         }
@@ -1194,6 +1272,91 @@ const PublicMenu = () => {
                     })}
                   </div>
                 )}
+
+                {(() => {
+                  const isPaid = String(trackedOrder.paymentStatus || "").toUpperCase() === "PAID";
+                  if (isPaid) {
+                    return (
+                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+                        <span className="inline-flex items-center gap-1.5 font-bold text-emerald-700">
+                          <Check size={14} />
+                          <span>Payment Completed</span>
+                        </span>
+                        <span className="font-black text-slate-900 tabular-nums">
+                          {formatPrice(trackedOrder.grandTotal)}
+                        </span>
+                      </div>
+                    );
+                  }
+                  if (st === "CANCELLED") return null;
+                  const upiLinks = buildUpiPaymentLinks({
+                    upiId: menuData?.shop?.upiId,
+                    shopName: menuData?.shop?.name,
+                    amount: trackedOrder.grandTotal,
+                    orderNumber: trackedOrder.orderNumber,
+                    currency: menuData?.shop?.currency,
+                  });
+                  if (!upiLinks) return null;
+
+                  return (
+                    <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600">
+                            <Wallet size={14} />
+                          </span>
+                          <div>
+                            <p className="text-xs font-extrabold text-slate-900">
+                              Pay {formatPrice(trackedOrder.grandTotal)} via UPI
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              UPI ID: <span className="font-semibold text-slate-700">{upiLinks.upiId}</span>
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => copyUpiId(upiLinks.upiId)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 hover:border-indigo-400 text-[11px] font-bold text-slate-700 cursor-pointer"
+                        >
+                          {copiedUpiId ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
+                          <span>{copiedUpiId ? "Copied UPI" : "Copy UPI ID"}</span>
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <a
+                          href={upiLinks.gpay}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors"
+                        >
+                          <span>Google Pay</span>
+                          <ExternalLink size={12} />
+                        </a>
+                        <a
+                          href={upiLinks.phonepe}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition-colors"
+                        >
+                          <span>PhonePe</span>
+                          <ExternalLink size={12} />
+                        </a>
+                        <a
+                          href={upiLinks.paytm}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition-colors"
+                        >
+                          <span>Paytm</span>
+                          <ExternalLink size={12} />
+                        </a>
+                        <a
+                          href={upiLinks.anyUpi}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors"
+                        >
+                          <span>Other UPI App</span>
+                          <ExternalLink size={12} />
+                        </a>
+                      </div>
+                    </div>
+                  );
+                })()}
               </section>
             );
           })()}
@@ -1606,7 +1769,9 @@ const PublicMenu = () => {
               <Check size={24} />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-slate-900">Order placed</h2>
+              <h2 className="text-lg font-bold text-slate-900">
+                {confirmedOrder.isAddon ? "Items added to order" : "Order placed"}
+              </h2>
               <p className="text-xs text-slate-500 mt-1">
                 Thank you{confirmedOrder.customer?.name ? `, ${confirmedOrder.customer.name}` : ""}. Your order has been received by {menuData.shop.name}.
               </p>
@@ -1658,6 +1823,56 @@ const PublicMenu = () => {
                 <span className="text-slate-900 font-bold tabular-nums">{formatPrice(confirmedOrder.grandTotal)}</span>
               </div>
             </div>
+            {(() => {
+              const isPaid = String(confirmedOrder.paymentStatus || "").toUpperCase() === "PAID";
+              if (isPaid) return null;
+              const upiLinks = buildUpiPaymentLinks({
+                upiId: menuData?.shop?.upiId,
+                shopName: menuData?.shop?.name,
+                amount: confirmedOrder.grandTotal,
+                orderNumber: confirmedOrder.orderNumber,
+                currency: menuData?.shop?.currency,
+              });
+              if (!upiLinks) return null;
+              return (
+                <div className="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200 text-left space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-extrabold text-slate-900">
+                        Pay Now • {formatPrice(confirmedOrder.grandTotal)}
+                      </p>
+                      <p className="text-[11px] text-slate-600 truncate">
+                        {upiLinks.upiId}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => copyUpiId(upiLinks.upiId)}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white border border-slate-200 hover:border-indigo-400 text-[11px] font-bold text-slate-700 cursor-pointer shrink-0"
+                    >
+                      {copiedUpiId ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
+                      <span>{copiedUpiId ? "Copied" : "Copy"}</span>
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <a
+                      href={upiLinks.gpay}
+                      className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
+                    >
+                      <span>Google Pay</span>
+                      <ExternalLink size={12} />
+                    </a>
+                    <a
+                      href={upiLinks.anyUpi}
+                      className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+                    >
+                      <span>Any UPI App</span>
+                      <ExternalLink size={12} />
+                    </a>
+                  </div>
+                </div>
+              );
+            })()}
             <button
               type="button"
               onClick={() => setConfirmedOrder(null)}

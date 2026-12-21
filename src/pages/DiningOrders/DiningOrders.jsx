@@ -53,7 +53,7 @@ const DiningOrders = () => {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [statusFilter, setStatusFilter] = useState("OPEN");
   const [search, setSearch] = useState("");
   const [updatingId, setUpdatingId] = useState(null);
 
@@ -66,18 +66,20 @@ const DiningOrders = () => {
       try {
         const res = await orderService.getOrders({
           orderSource: "QR_MENU",
+          generalQrOnly: true,
           branchId: activeBranchId || undefined,
           limit: 50,
           sortBy: "createdAt",
           sortOrder: "desc",
         });
-        const list = Array.isArray(res?.orders)
+        const rawList = Array.isArray(res?.orders)
           ? res.orders
           : Array.isArray(res?.data)
             ? res.data
             : Array.isArray(res)
               ? res
               : [];
+        const list = rawList.filter((ord) => !ord.tableId && !ord.tableNumber);
         setOrders(list);
       } catch (err) {
         console.error("Failed to fetch QR dining orders:", err);
@@ -102,6 +104,7 @@ const DiningOrders = () => {
       await orderService.updateOrderStatus(orderId, { orderStatus: nextStatus });
       toast.success(`Order marked as ${nextStatus.replace("_", " ")}`);
       await fetchOrders(true);
+      window.dispatchEvent(new Event("qr-orders-updated"));
     } catch (err) {
       toast.error(err?.message || "Failed to update order status");
     } finally {
@@ -163,6 +166,7 @@ const DiningOrders = () => {
 
       toast.success("KOT sent to kitchen");
       await fetchOrders(true);
+      window.dispatchEvent(new Event("qr-orders-updated"));
     } catch (err) {
       console.error("Failed to send KOT:", err);
       toast.error(err?.response?.data?.message || err?.message || "Failed to send KOT");
@@ -182,6 +186,7 @@ const DiningOrders = () => {
       await orderService.updateOrderStatus(order._id, { orderStatus: "COMPLETED" });
       toast.success("Payment recorded & order completed");
       await fetchOrders(true);
+      window.dispatchEvent(new Event("qr-orders-updated"));
     } catch (err) {
       toast.error(err?.message || "Failed to record payment");
     } finally {
@@ -221,10 +226,10 @@ const DiningOrders = () => {
           </div>
           <div>
             <h1 className={`text-xl sm:text-2xl font-black ${theme.textHeading}`}>
-              QR Dining Orders
+              QR Orders
             </h1>
             <p className={`text-xs sm:text-sm ${theme.textMuted}`}>
-              Orders placed by customers scanning table QR codes
+              Orders placed via the general digital menu QR code
             </p>
           </div>
         </div>
@@ -279,7 +284,7 @@ const DiningOrders = () => {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search table, order #, customer..."
+            placeholder="Search order #, customer, phone..."
             className={`w-full pl-9 pr-3 py-2 rounded-xl border ${theme.borderLight} ${theme.surfaceBg} ${theme.textPrimary} text-xs sm:text-sm outline-none focus:border-indigo-500`}
           />
         </div>
@@ -289,14 +294,14 @@ const DiningOrders = () => {
       {loading ? (
         <div className="flex flex-col items-center justify-center py-16">
           <Loader2 size={28} className="animate-spin text-indigo-600 mb-2" />
-          <p className={`text-xs font-medium ${theme.textMuted}`}>Loading QR dining orders...</p>
+          <p className={`text-xs font-medium ${theme.textMuted}`}>Loading QR orders...</p>
         </div>
       ) : filteredOrders.length === 0 ? (
         <div className={`${theme.surfaceBg} border ${theme.borderLight} rounded-2xl p-10 text-center`}>
           <AlertCircle size={32} className="mx-auto text-slate-400 mb-2" />
-          <p className={`text-sm font-bold ${theme.textHeading}`}>No QR dining orders found</p>
+          <p className={`text-sm font-bold ${theme.textHeading}`}>No QR orders found</p>
           <p className={`text-xs ${theme.textMuted} mt-1`}>
-            Orders placed via table QR codes will appear here automatically.
+            General QR orders will appear here automatically.
           </p>
         </div>
       ) : (
@@ -319,8 +324,8 @@ const DiningOrders = () => {
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-indigo-600 text-white text-xs font-black">
-                          <Utensils size={11} />
-                          {tableLabel.startsWith("Table") ? tableLabel : `Table ${tableLabel}`}
+                          <QrCode size={11} />
+                          {tableLabel === "General QR" || tableLabel.startsWith("Table") ? tableLabel : `Table ${tableLabel}`}
                         </span>
                         <span className={`text-xs font-bold ${theme.textHeading}`}>
                           #{order.orderNumber}

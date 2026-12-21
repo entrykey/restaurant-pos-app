@@ -2210,6 +2210,7 @@ const AppContent = () => {
                     })),
                     isAddon: Boolean(currentOrder.isSentToKOT),
                 });
+                window.dispatchEvent(new Event("kds-updated"));
             }
 
             // 3) Update local state with sentQuantity and orderId
