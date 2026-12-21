@@ -44,7 +44,7 @@ import { usePermission } from "../auth/usePermission";
 import { useTheme } from "../context/ThemeContext";
 import { useAuth } from "../context/AuthContext";
 import { useApp } from "../context/AppContext";
-import { api } from "../services/api";
+import { api, orderService } from "../services/api";
 import {
     computeUserHasActiveSubscription,
     getSubscriptionPlanLabel,
@@ -52,6 +52,8 @@ import {
     isSubscriptionTrial,
 } from "../utils/subscriptionStatus";
 import { useTakeaway } from "../pages/Takeaway/TakeawayContext";
+import { useDining } from "../pages/DiningHall/DiningContext";
+import { kdsService } from "../pages/KDS/KDSService";
 
 const canAccessRoute = (can, canModule, routeKey) => {
     const r = ROUTE_ACCESS[routeKey];
@@ -83,8 +85,12 @@ const Sidebar = ({
     const { can, canModule } = usePermission();
     const { theme } = useTheme();
     const { user } = useAuth();
-    const { organization } = useApp();
+    const { organization, activeBranchId, branches } = useApp();
     const { setTableId, activateSaleTab } = useTakeaway();
+    const diningCtx = useDining();
+    const qrAlertTablesCount = diningCtx?.qrAlertTablesCount || 0;
+    const [activeKotsCount, setActiveKotsCount] = useState(0);
+    const [newQrOrdersCount, setNewQrOrdersCount] = useState(0);
     const [isSelfServiceExpanded, setIsSelfServiceExpanded] = useState(true);
     const [isSalesExpanded, setIsSalesExpanded] = useState(true);
     const [isPurchasesExpanded, setIsPurchasesExpanded] = useState(true);
@@ -100,6 +106,93 @@ const Sidebar = ({
     }, [isExpanded]);
 
     const isSuperAdminUser = Boolean(user?.isSuperAdmin || user?.role === "superadmin" || user?.role?.name === "superadmin");
+
+    const effectiveBranchId = useMemo(() => {
+        if (activeBranchId && Array.isArray(branches) && branches.length > 0) {
+            const valid = branches.some((b) => String(b._id || b.id) === String(activeBranchId));
+            if (valid) return activeBranchId;
+        }
+        return user?.branchId || branches?.[0]?._id || branches?.[0]?.id || "";
+    }, [activeBranchId, branches, user?.branchId]);
+
+    const canViewQrOrdersBadge = Boolean(
+        user &&
+        !isSuperAdminUser &&
+        enabledModules?.DINING_ORDERS !== false &&
+        canAccessRoute(can, canModule, "DINING_ORDERS")
+    );
+
+    useEffect(() => {
+        if (!canViewQrOrdersBadge) {
+            setNewQrOrdersCount(0);
+            return;
+        }
+        let cancelled = false;
+        const loadNewQrOrders = async () => {
+            try {
+                const res = await orderService.getOrders({
+                    orderSource: "QR_MENU",
+                    generalQrOnly: true,
+                    orderStatus: "OPEN",
+                    branchId: effectiveBranchId || undefined,
+                    limit: 1,
+                });
+                if (cancelled) return;
+                const count = res?.pagination?.total ?? (Array.isArray(res?.data) ? res.data.length : 0);
+                setNewQrOrdersCount(Number(count) || 0);
+            } catch {
+                // Non-fatal: keep previous badge count on transient errors
+            }
+        };
+        loadNewQrOrders();
+        const interval = setInterval(loadNewQrOrders, 10000);
+        const onQrOrdersUpdated = () => loadNewQrOrders();
+        window.addEventListener("qr-orders-updated", onQrOrdersUpdated);
+        return () => {
+            cancelled = true;
+            clearInterval(interval);
+            window.removeEventListener("qr-orders-updated", onQrOrdersUpdated);
+        };
+    }, [canViewQrOrdersBadge, effectiveBranchId]);
+
+    const canViewKdsBadge = Boolean(
+        user &&
+        !isSuperAdminUser &&
+        enabledModules?.KDS !== false &&
+        canAccessRoute(can, canModule, "KDS")
+    );
+
+    useEffect(() => {
+        if (!canViewKdsBadge || !effectiveBranchId) {
+            setActiveKotsCount(0);
+            return;
+        }
+        let cancelled = false;
+        const loadActiveKots = async () => {
+            try {
+                const kots = await kdsService.getKOTs(effectiveBranchId, "active");
+                if (cancelled) return;
+                const count = (Array.isArray(kots) ? kots : []).filter((k) => {
+                    const kotStatus = String(k?.status || "").toUpperCase();
+                    const orderStatus = String(k?.orderId?.orderStatus || "").toUpperCase();
+                    return !["SERVED", "COMPLETED", "CANCELLED"].includes(kotStatus) &&
+                        !["COMPLETED", "CANCELLED"].includes(orderStatus);
+                }).length;
+                setActiveKotsCount(count);
+            } catch {
+                // Non-fatal: keep previous badge count on transient errors
+            }
+        };
+        loadActiveKots();
+        const interval = setInterval(loadActiveKots, 10000);
+        const onKdsUpdated = () => loadActiveKots();
+        window.addEventListener("kds-updated", onKdsUpdated);
+        return () => {
+            cancelled = true;
+            clearInterval(interval);
+            window.removeEventListener("kds-updated", onKdsUpdated);
+        };
+    }, [canViewKdsBadge, effectiveBranchId]);
 
     const getLogoSrc = () => {
         if (isSuperAdminUser || !organization?.logoUrl) return null;
@@ -290,12 +383,14 @@ const Sidebar = ({
         DINING: {
             icon: Utensils, label: "Dining Hall", shortLabel: "Dining",
             onClick: () => { setView("tables"); setIsTakeaway(false); goTo("/dininghall"); },
-            isActive: checkActive(view, "DINING", "tables") || (checkActive(view, "order") && !isTakeaway)
+            isActive: checkActive(view, "DINING", "tables") || (checkActive(view, "order") && !isTakeaway),
+            badge: qrAlertTablesCount > 0 ? qrAlertTablesCount : undefined,
         },
         DINING_ORDERS: {
-            icon: QrCode, label: "Dining Orders", shortLabel: "QR Orders",
+            icon: QrCode, label: "QR Orders", shortLabel: "QR Orders",
             onClick: () => { setView("dining-orders"); goTo("/dining-orders"); },
-            isActive: checkActive(view, "dining-orders", "DINING_ORDERS")
+            isActive: checkActive(view, "dining-orders", "DINING_ORDERS"),
+            badge: newQrOrdersCount > 0 ? newQrOrdersCount : undefined,
         },
         TAKEAWAY: {
             icon: ShoppingBag, label: "Takeaway", shortLabel: "Takeaway",
@@ -350,7 +445,8 @@ const Sidebar = ({
         KDS: {
             icon: MonitorPlay, label: "Kitchen Display (KDS)", shortLabel: "Kitchen",
             onClick: () => { setView("kds"); goTo("/kds"); },
-            isActive: checkActive(view, "kds", "KDS")
+            isActive: checkActive(view, "kds", "KDS"),
+            badge: activeKotsCount > 0 ? activeKotsCount : undefined,
         },
         RESERVATIONS: {
             icon: CalendarCheck, label: "Reservations", shortLabel: "Reservations",
@@ -627,7 +723,7 @@ const Sidebar = ({
                     </span>
                 </button>
                 {badge > 0 && (
-                    <span className={`absolute ${isExpanded ? 'top-3 right-6' : 'top-1.5 right-4 md:top-1 md:right-3'} w-4 h-4 bg-red-500 rounded-full text-white text-[10px] flex items-center justify-center font-bold shadow-md border-2 ${theme.sidebarBg.replace('bg-', 'border-')}`}>
+                    <span className={`absolute z-20 ${isExpanded ? 'top-3 right-5' : 'top-1 right-2.5 md:top-1 md:right-2.5'} min-w-[20px] h-5 px-1 bg-red-600 rounded-full text-white text-[10px] flex items-center justify-center font-black shadow-md border-2 ${theme.sidebarBg.replace('bg-', 'border-')}`}>
                         {badge}
                     </span>
                 )}

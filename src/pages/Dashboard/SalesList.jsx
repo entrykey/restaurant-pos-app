@@ -284,12 +284,17 @@ const OrderDetailModal = ({ isOpen, onClose, order, theme, formatCurrency, forma
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-2xl bg-gray-50/50 dark:bg-white/5 border border-dashed border-gray-200 dark:border-white/10 text-xs">
                         <div>
                             <p className={`text-[10px] font-black uppercase tracking-widest ${theme.textMuted}`}>Customer</p>
-                            <p className={`font-black ${theme.textPrimary}`}>{order.customerId?.name || 'Walk-in'}</p>
+                            <p className={`font-black ${theme.textPrimary}`}>
+                                {order.customerId?.name || (order.tableNumber || order.tableId?.tableNumber ? `Table ${order.tableNumber || order.tableId?.tableNumber}` : (order.orderSource === 'QR_MENU' ? 'QR Guest' : 'Walk-in'))}
+                            </p>
                             {order.customerId?.phone && <p className={`text-[10px] ${theme.textMuted}`}>{order.customerId.phone}</p>}
                         </div>
                         <div>
                             <p className={`text-[10px] font-black uppercase tracking-widest ${theme.textMuted}`}>Order Type</p>
-                            <p className={`font-black ${theme.textPrimary}`}>{order.orderType || 'TAKEAWAY'}</p>
+                            <p className={`font-black ${theme.textPrimary}`}>
+                                {order.orderType || 'TAKEAWAY'}
+                                {(order.tableNumber || order.tableId?.tableNumber) ? ` • Table ${order.tableNumber || order.tableId?.tableNumber}` : ''}
+                            </p>
                         </div>
                         <div>
                             <p className={`text-[10px] font-black uppercase tracking-widest ${theme.textMuted}`}>Order Status</p>
@@ -1398,17 +1403,22 @@ const SalesList = ({ initialTab, hideTabs = false } = {}) => {
                     {
                         header: 'Customer',
                         key: 'customerId',
-                        render: (_, order) => (
-                            <div className="flex items-center gap-2">
-                                <div className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-white/10 flex items-center justify-center text-gray-500 flex-shrink-0">
-                                    <User size={15} />
+                        render: (_, order) => {
+                            const tableNum = order.tableNumber || order.tableId?.tableNumber;
+                            const customerLabel = order.customerId?.name || (tableNum ? `Table ${tableNum}` : (order.orderSource === 'QR_MENU' ? 'QR Guest' : 'Walk-in'));
+                            const subLabel = order.customerId?.phone || (tableNum && order.customerId?.name ? `Table ${tableNum}` : (order.orderType === 'DINE_IN' ? 'Dine-in' : 'No Phone'));
+                            return (
+                                <div className="flex items-center gap-2">
+                                    <div className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-white/10 flex items-center justify-center text-gray-500 flex-shrink-0">
+                                        <User size={15} />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <p className={`font-black text-sm truncate ${theme.textPrimary}`}>{customerLabel}</p>
+                                        <p className={`text-[10px] font-bold ${theme.textMuted}`}>{subLabel}</p>
+                                    </div>
                                 </div>
-                                <div className="min-w-0">
-                                    <p className={`font-black text-sm truncate ${theme.textPrimary}`}>{order.customerId?.name || 'Walk-in'}</p>
-                                    <p className={`text-[10px] font-bold ${theme.textMuted}`}>{order.customerId?.phone || 'No Phone'}</p>
-                                </div>
-                            </div>
-                        )
+                            );
+                        }
                     },
                     {
                         header: 'Items',

@@ -239,9 +239,19 @@ export const DiningProvider = ({ children }) => {
                     // Deduplicate items to fix any duplicates from backend
                     const deduplicatedItems = deduplicateCartItems(rawItems);
 
+                    const isQrOrder = activeOrderForTable.orderSource === 'QR_MENU';
+                    const hasUnreadQr =
+                        Boolean(activeOrderForTable.hasUnreadQrActivity) ||
+                        (isQrOrder && activeOrderForTable.orderStatus === 'OPEN' && activeOrderForTable.hasUnreadQrActivity !== false);
+
                     order = {
                         orderId: activeOrderForTable._id,
                         orderNumber: activeOrderForTable.orderNumber,
+                        orderStatus: activeOrderForTable.orderStatus,
+                        orderSource: activeOrderForTable.orderSource,
+                        hasUnreadQrActivity: hasUnreadQr,
+                        qrActivityType: activeOrderForTable.qrActivityType || (hasUnreadQr ? 'NEW' : null),
+                        seatNumbers: activeOrderForTable.seatNumbers || [],
                         grandTotal: activeOrderForTable.grandTotal,
                         items: deduplicatedItems,
                         isSentToKOT: tableKots.length > 0,
@@ -330,6 +340,10 @@ export const DiningProvider = ({ children }) => {
                             items: prevOrder.items,
                             orderId: nextOrder?.orderId ?? prevOrder?.orderId,
                             orderNumber: nextOrder?.orderNumber ?? prevOrder?.orderNumber,
+                            orderSource: nextOrder?.orderSource ?? prevOrder?.orderSource,
+                            hasUnreadQrActivity: nextOrder?.hasUnreadQrActivity ?? prevOrder?.hasUnreadQrActivity ?? false,
+                            qrActivityType: nextOrder?.qrActivityType ?? prevOrder?.qrActivityType ?? null,
+                            seatNumbers: nextOrder?.seatNumbers ?? prevOrder?.seatNumbers ?? [],
                             grandTotal: isClearedLocally ? 0 : (nextOrder?.grandTotal ?? prevOrder?.grandTotal),
                             createdBy: nextOrder?.createdBy ?? prevOrder.createdBy,
                             managedBy: nextOrder?.managedBy ?? prevOrder.managedBy,
@@ -462,6 +476,32 @@ export const DiningProvider = ({ children }) => {
         }
     };
 
+    const qrAlertTablesCount = tables.filter((t) => Boolean(t.order?.hasUnreadQrActivity)).length;
+
+    const acknowledgeTableQrOrder = useCallback(async (orderId) => {
+        if (!orderId) return;
+        setTables((prev) =>
+            prev.map((t) => {
+                if (t.order && String(t.order.orderId) === String(orderId)) {
+                    return {
+                        ...t,
+                        order: {
+                            ...t.order,
+                            hasUnreadQrActivity: false,
+                            qrActivityType: null,
+                        },
+                    };
+                }
+                return t;
+            })
+        );
+        try {
+            await api.post(`/orders/${orderId}/ack-qr`);
+        } catch (err) {
+            console.warn("Failed to acknowledge QR order:", err);
+        }
+    }, []);
+
     return (
         <DiningContext.Provider
             value={{
@@ -477,7 +517,9 @@ export const DiningProvider = ({ children }) => {
                 handleCheckInReservation,
                 handleCompleteKOT,
                 joinTables,
-                refreshData: fetchDiningData
+                refreshData: fetchDiningData,
+                qrAlertTablesCount,
+                acknowledgeTableQrOrder,
             }}
         >
             {children}

@@ -124,8 +124,8 @@ const Navbar = ({
     useEffect(() => {
         if (currentShopId) {
             refreshNotifications();
-            // Polling for new notifications every 5 minutes (or use websockets later)
-            const interval = setInterval(refreshNotifications, 5 * 60 * 1000);
+            // Polling for new notifications every 20 seconds
+            const interval = setInterval(refreshNotifications, 20 * 1000);
             return () => clearInterval(interval);
         }
     }, [currentShopId]); // Removed activeBranchId to keep polling for whole shop/organization
@@ -435,7 +435,11 @@ const Navbar = ({
                             onClick={(e) => {
                                 e.stopPropagation();
                                 requestNotificationPermission();
-                                setIsNotificationsOpen(prev => !prev);
+                                const nextOpen = !isNotificationsOpen;
+                                setIsNotificationsOpen(nextOpen);
+                                if (nextOpen && currentShopId) {
+                                    refreshNotifications();
+                                }
                                 setIsBranchDropdownOpen(false);
                             }}
                             className={`flex items-center justify-center w-9 h-9 rounded-xl ${theme.sidebarItemHoverBg} border ${theme.borderLight} transition-all cursor-pointer relative active:scale-95`}
