@@ -2151,7 +2151,7 @@ const AppContent = () => {
             });
 
             // 1) Create or Update backend Order
-            let existingOrderId = currentOrder.orderId;
+            let existingOrderId = currentOrder.orderId || (!isTakeaway && activeTableId ? tableDraftOrderIdsRef.current.get(String(activeTableId)) : null);
             const orderPayload = {
                 shopId: currentShopId,
                 branchId: getResolvedBranchId(),
@@ -2175,6 +2175,9 @@ const AppContent = () => {
             } else {
                 const order = await orderService.createOrder(orderPayload);
                 existingOrderId = order._id;
+            }
+            if (existingOrderId && !isTakeaway && activeTableId) {
+                tableDraftOrderIdsRef.current.set(String(activeTableId), existingOrderId);
             }
 
             // 2) Create KOT only for new items or increased quantities
@@ -2337,7 +2340,7 @@ const AppContent = () => {
             if (finalPaidAmount === 0) paymentStatus = 'PENDING';
             else if (finalPaidAmount < billDetails.finalTotal) paymentStatus = 'PARTIAL';
 
-            let currentOrderId = currentOrder.orderId;
+            let currentOrderId = currentOrder.orderId || (!isTakeaway && activeTableId ? tableDraftOrderIdsRef.current.get(String(activeTableId)) : null);
 
             const orderPayload = {
                 shopId: currentShopId,
@@ -2462,6 +2465,9 @@ const AppContent = () => {
                 // Close the completed tab and prune any other empty tabs (collapses to Tab 1 if none have items)
                 closeTab(activeTabId, null, true, true);
             } else {
+                if (activeTableId) {
+                    tableDraftOrderIdsRef.current.delete(String(activeTableId));
+                }
                 setTables((prev) =>
                     prev.map((t) => {
                         const tid = t._id || t.id;

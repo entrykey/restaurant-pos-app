@@ -367,7 +367,7 @@ const CommonTable = ({
     // ── Export + Adjust + selection toolbar ──────────────────────────────────
     const toolbar = (selectable || true) ? (
         <div className={`flex flex-col border-b ${theme.borderLight}`}>
-            <div className={`flex items-center justify-between gap-3 px-4 py-2.5 ${theme.pageBg}`}>
+            <div className={`flex flex-wrap items-center justify-between gap-2 sm:gap-3 px-4 py-2.5 ${theme.pageBg}`}>
                 <span className={`text-[11px] font-black uppercase tracking-widest ${theme.textSecondary}`}>
                     {allPagesSelected
                         ? `All ${totalItems || selectedKeys.size} records selected`
@@ -378,7 +378,7 @@ const CommonTable = ({
                 <div className="flex items-center gap-2">
                     {/* Adjust Dropdown */}
                     {showAdjust && allColumns.length > 0 && (
-                        <div ref={adjustRef} className="relative">
+                        <div ref={adjustRef} className={`relative ${mobileCardRender ? 'hidden sm:block' : ''}`}>
                             <button
                                 type="button"
                                 onClick={() => setAdjustOpen(o => !o)}
@@ -568,7 +568,7 @@ const CommonTable = ({
     // ── Pagination ───────────────────────────────────────────────────────────
     const pagination = totalPages >= 1 && onPageChange ? (
         <div className={`flex flex-col sm:flex-row items-center justify-between gap-3 p-4 border-t ${theme.borderLight}`}>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center justify-center gap-3">
                 {onPageSizeChange && (
                     <div className="flex items-center gap-2">
                         <span className={`text-[11px] font-black uppercase tracking-widest ${theme.textSecondary}`}>Show</span>
@@ -665,7 +665,7 @@ const CommonTable = ({
                         )}
                     </div>
                     {pagination && (
-                        <div className={`mt-3 rounded-[24px] shadow-sm border ${theme.surfaceBg} ${theme.borderLight} overflow-hidden`}>
+                        <div className={`mt-3 rounded-[24px] shadow-sm border ${theme.surfaceBg} ${theme.borderLight}`}>
                             {pagination}
                         </div>
                     )}

@@ -11,7 +11,8 @@ import {
   Check,
   UserCheck,
   XCircle,
-  CalendarX
+  CalendarX,
+  MoreVertical
 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { usePermission } from "../auth/usePermission";
@@ -30,18 +31,51 @@ const TableCard = ({
 }) => {
   const { theme, themeName } = useTheme();
   const { canModule } = usePermission();
+  const longPressTimerRef = React.useRef(null);
+  const longPressTriggeredRef = React.useRef(false);
 
   const handleAction = (e, callback) => {
     e.stopPropagation();
     callback?.(hasReservation);
   };
 
+  const clearLongPress = () => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
   return (
     <div
       onClick={() => {
+        if (longPressTriggeredRef.current) {
+          longPressTriggeredRef.current = false;
+          return;
+        }
         if (table.isMaintenance && !isAdmin) return;
         onSelect?.(table);
       }}
+      onTouchStart={(e) => {
+        if (table.isMaintenance && !isAdmin) return;
+        longPressTriggeredRef.current = false;
+        clearLongPress();
+        const touch = e.touches?.[0];
+        const clientX = touch?.clientX || 0;
+        const clientY = touch?.clientY || 0;
+        longPressTimerRef.current = setTimeout(() => {
+          longPressTriggeredRef.current = true;
+          onContextMenu?.({
+            preventDefault: () => {},
+            stopPropagation: () => {},
+            clientX,
+            clientY,
+          }, table);
+        }, 500);
+      }}
+      onTouchEnd={clearLongPress}
+      onTouchMove={clearLongPress}
+      onTouchCancel={clearLongPress}
       onContextMenu={(e) => {
         if (table.isMaintenance && !isAdmin) return;
         e.preventDefault();
@@ -120,11 +154,39 @@ const TableCard = ({
           </div>
         </div>
 
-        {table.status === "occupied" && (
-          <div className="bg-white/20 p-2 rounded-2xl backdrop-blur-sm">
-            <Printer size={18} className="opacity-90" />
-          </div>
-        )}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {table.status === "occupied" && (
+            <div className="bg-white/20 p-2 rounded-2xl backdrop-blur-sm">
+              <Printer size={18} className="opacity-90" />
+            </div>
+          )}
+          {onContextMenu && (!table.isMaintenance || isAdmin) && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                e.nativeEvent?.stopImmediatePropagation?.();
+                const rect = e.currentTarget.getBoundingClientRect();
+                onContextMenu({
+                  preventDefault: () => {},
+                  stopPropagation: () => {},
+                  clientX: rect.right,
+                  clientY: rect.bottom + 6,
+                }, table);
+              }}
+              className={`p-2 rounded-2xl transition-colors cursor-pointer ${
+                table.status === "occupied"
+                  ? "bg-white/20 hover:bg-white/30 text-white"
+                  : `${theme.sidebarItemHoverBg} ${theme.textMuted} hover:${theme.textPrimary}`
+              }`}
+              title="Table options (Split / Unsplit / Merge)"
+              aria-label="Table options"
+            >
+              <MoreVertical size={18} />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Middle: Status Badges & Reservation Actions */}

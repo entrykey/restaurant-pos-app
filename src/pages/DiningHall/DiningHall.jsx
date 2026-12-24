@@ -272,14 +272,17 @@ const DiningHall = ({
       const explicitOwn = Array.isArray(displayTable.splitSeatNumbers)
         ? [...new Set(displayTable.splitSeatNumbers.map(Number).filter((n) => !isNaN(n)))].sort((a, b) => a - b)
         : [];
-      if (explicitOwn.length > 0) {
-        seatNumbers = explicitOwn;
-      } else if (splitParentObj) {
+      if (splitParentObj) {
         const familyChildren = (allTablesList || []).filter(
           (ft) => ft.isSplitSeat && String(ft.splitParentTableId?._id || ft.splitParentTableId || '') === String(splitParentObj.id || splitParentObj._id)
         );
-        const { childSeatMap } = resolveSplitFamilySeats(splitParentObj, familyChildren);
-        seatNumbers = childSeatMap.get(String(displayTable.id || displayTable._id)) || [];
+        const { totalCap, childSeatMap } = resolveSplitFamilySeats(splitParentObj, familyChildren);
+        totalOriginalCapacity = totalCap;
+        seatNumbers = explicitOwn.length > 0
+          ? explicitOwn
+          : (childSeatMap.get(String(displayTable.id || displayTable._id)) || []);
+      } else if (explicitOwn.length > 0) {
+        seatNumbers = explicitOwn;
       }
     } else if (splitChildrenCount > 0) {
       const { totalCap, allChildSeats, remainingSeats } = resolveSplitFamilySeats(displayTable, splitChildren);
@@ -333,12 +336,14 @@ const DiningHall = ({
   const [isSplitting, setIsSplitting] = useState(false);
 
   const handleTableContextMenu = (e, table) => {
-    e.preventDefault();
-    e.stopPropagation();
+    e.preventDefault?.();
+    e.stopPropagation?.();
     const menuWidth = 230;
-    const menuHeight = 180;
-    const x = Math.min(e.clientX, Math.max(10, window.innerWidth - menuWidth - 16));
-    const y = Math.min(e.clientY, Math.max(10, window.innerHeight - menuHeight - 16));
+    const menuHeight = 220;
+    const rawX = Number(e.clientX) || Math.round(window.innerWidth / 2);
+    const rawY = Number(e.clientY) || Math.round(window.innerHeight / 2);
+    const x = Math.max(10, Math.min(rawX, window.innerWidth - menuWidth - 16));
+    const y = Math.max(10, Math.min(rawY, window.innerHeight - menuHeight - 16));
     setContextMenu({ x, y, table });
   };
 
@@ -930,7 +935,7 @@ const DiningHall = ({
 
         return (
           <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-            <div className={`${theme.surfaceBg} w-full max-w-lg rounded-3xl shadow-2xl border ${theme.borderLight} p-6 space-y-4 animate-in zoom-in-95 duration-200`}>
+            <div className={`${theme.surfaceBg} w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl shadow-2xl border ${theme.borderLight} p-4 sm:p-6 space-y-4 animate-in zoom-in-95 duration-200`}>
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <div className="w-11 h-11 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
