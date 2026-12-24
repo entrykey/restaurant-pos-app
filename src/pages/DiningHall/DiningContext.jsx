@@ -384,14 +384,26 @@ export const DiningProvider = ({ children }) => {
         
         fetchDiningData();
 
-        // Poll every 10 seconds instead of 2.5 seconds to save resources & bandwidth
+        // Poll every 5 seconds so other branch devices see live draft items promptly
         const intervalId = setInterval(() => {
             if (document.visibilityState === 'visible' && !hasPermissionError) {
                 fetchDiningData(true);
             }
-        }, 10000);
+        }, 5000);
 
-        return () => clearInterval(intervalId);
+        const handleReconnectOrFocus = () => {
+            if (document.visibilityState === 'visible' && !hasPermissionError) {
+                fetchDiningData(true);
+            }
+        };
+        window.addEventListener('online', handleReconnectOrFocus);
+        window.addEventListener('focus', handleReconnectOrFocus);
+
+        return () => {
+            clearInterval(intervalId);
+            window.removeEventListener('online', handleReconnectOrFocus);
+            window.removeEventListener('focus', handleReconnectOrFocus);
+        };
     }, [user, fetchDiningData, enabledModules, hasPermissionError]);
 
     const getTableDuration = (startTime) => {

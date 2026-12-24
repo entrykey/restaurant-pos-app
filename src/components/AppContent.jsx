@@ -677,11 +677,22 @@ const AppContent = () => {
     const [previewOrder, setPreviewOrder] = useState(null); // For KDS/Online
     const draftSyncTimeoutRef = useRef(null);
     const draftSyncInFlightRef = useRef(false);
+    const draftSyncQueuedRef = useRef(false);
     const lastDraftSignatureRef = useRef("");
     const tableDraftSyncTimeoutRef = useRef(null);
     const tableDraftSyncInFlightRef = useRef(false);
+    const tableDraftSyncQueuedRef = useRef(false);
     const lastTableDraftSignaturesRef = useRef(new Map());
     const tableDraftOrderIdsRef = useRef(new Map());
+    const [draftRetryTick, setDraftRetryTick] = useState(0);
+
+    useEffect(() => {
+        const handleOnline = () => {
+            setDraftRetryTick((t) => t + 1);
+        };
+        window.addEventListener("online", handleOnline);
+        return () => window.removeEventListener("online", handleOnline);
+    }, []);
 
     // Customization State
     const [customizingItem, setCustomizingItem] = useState(null);
@@ -1313,7 +1324,10 @@ const AppContent = () => {
         }
 
         draftSyncTimeoutRef.current = setTimeout(async () => {
-            if (draftSyncInFlightRef.current) return;
+            if (draftSyncInFlightRef.current) {
+                draftSyncQueuedRef.current = true;
+                return;
+            }
             draftSyncInFlightRef.current = true;
             try {
                 const orderItems = takeawayOrder?.items || [];
@@ -1391,8 +1405,12 @@ const AppContent = () => {
                 console.error("Live takeaway draft sync failed:", error);
             } finally {
                 draftSyncInFlightRef.current = false;
+                if (draftSyncQueuedRef.current) {
+                    draftSyncQueuedRef.current = false;
+                    setDraftRetryTick((t) => t + 1);
+                }
             }
-        }, 500);
+        }, 250);
 
         return () => {
             if (draftSyncTimeoutRef.current) {
@@ -1415,7 +1433,8 @@ const AppContent = () => {
         exchangeCredit,
         branchStateCode,
         businessType,
-        currentUser?._id
+        currentUser?._id,
+        draftRetryTick
     ]);
 
     // Keep per-table draft order id in sync when opening an occupied table
@@ -1456,7 +1475,10 @@ const AppContent = () => {
         }
 
         tableDraftSyncTimeoutRef.current = setTimeout(async () => {
-            if (tableDraftSyncInFlightRef.current) return;
+            if (tableDraftSyncInFlightRef.current) {
+                tableDraftSyncQueuedRef.current = true;
+                return;
+            }
             tableDraftSyncInFlightRef.current = true;
             try {
                 const orderItems = tableOrder?.items || [];
@@ -1558,8 +1580,12 @@ const AppContent = () => {
                 console.error("Live table draft sync failed:", error);
             } finally {
                 tableDraftSyncInFlightRef.current = false;
+                if (tableDraftSyncQueuedRef.current) {
+                    tableDraftSyncQueuedRef.current = false;
+                    setDraftRetryTick((t) => t + 1);
+                }
             }
-        }, 500);
+        }, 250);
 
         return () => {
             if (tableDraftSyncTimeoutRef.current) {
@@ -1581,6 +1607,7 @@ const AppContent = () => {
         currentUser?._id,
         setTables,
         refreshData,
+        draftRetryTick,
     ]);
 
     useEffect(() => {
