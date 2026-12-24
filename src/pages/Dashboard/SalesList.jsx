@@ -916,18 +916,19 @@ const SalesList = ({ initialTab, hideTabs = false } = {}) => {
                 </div>
 
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto">
-                    <div className="relative flex-1 md:w-80">
-                        <Search className={`absolute left-4 top-1/2 -translate-y-1/2 ${theme.textMuted}`} size={20} />
-                        <input
-                            type="text"
-                            placeholder="Search by Order/Invoice #..."
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            className={`w-full pl-12 pr-4 py-3.5 rounded-2xl border outline-none transition-all font-bold ${theme.surfaceBg} ${theme.borderLight} focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10`}
-                        />
-                    </div>
-                    {/* Filter button with panel */}
-                    <div ref={filterRef} className="relative">
+                    <div className="flex items-center gap-2 flex-1">
+                        <div className="relative flex-1 md:w-80">
+                            <Search className={`absolute left-4 top-1/2 -translate-y-1/2 ${theme.textMuted}`} size={20} />
+                            <input
+                                type="text"
+                                placeholder="Search by Order/Invoice #..."
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                className={`w-full pl-12 pr-4 py-3.5 rounded-2xl border outline-none transition-all font-bold ${theme.surfaceBg} ${theme.borderLight} focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10`}
+                            />
+                        </div>
+                        {/* Filter button with panel */}
+                        <div ref={filterRef} className="relative shrink-0">
                         <button
                             type="button"
                             onClick={() => setShowFilter(f => !f)}
@@ -1160,6 +1161,7 @@ const SalesList = ({ initialTab, hideTabs = false } = {}) => {
                                 </div>
                             </div>
                         )}
+                    </div>
                     </div>
                     <button
                         type="button"
@@ -1807,17 +1809,22 @@ const SalesList = ({ initialTab, hideTabs = false } = {}) => {
                 ) : undefined}
                 mobileCardRender={activeTab === 'history' ? (order) => {
                     const { paymentStatus, balanceAmount, paymentMethod } = getPaymentDetails(order);
+                    const tableNum = order.tableNumber || order.tableId?.tableNumber;
+                    const customerLabel = order.customerId?.name || (tableNum ? `Table ${tableNum}` : (order.orderSource === 'QR_MENU' ? 'QR Guest' : 'Walk-in Customer'));
                     return (
                         <div className={`p-3 ${theme.surfaceBg}`}>
                             {/* Row 1: order info + amount */}
                             <div className="flex items-start justify-between gap-2 mb-2">
-                                <div>
+                                <div className="min-w-0 flex-1">
                                     <div className="flex items-center gap-1.5 flex-wrap mb-1">
                                         <span className="text-[10px] font-black px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-400">#{order.orderNumber}</span>
                                         <span className="text-[10px] text-gray-400">{formatDate(order.createdAt)}</span>
                                     </div>
-                                    <p className={`font-black text-sm ${theme.textHeading}`}>{order.invoiceNumber || 'No Invoice'}</p>
-                                    <p className={`text-xs font-bold ${theme.textMuted}`}>{order.customerId?.name || 'Walk-in Customer'}</p>
+                                    <p className={`font-black text-sm truncate ${theme.textHeading}`}>{order.invoiceNumber || 'No Invoice'}</p>
+                                    <p className={`text-xs font-bold truncate ${theme.textMuted}`}>
+                                        {customerLabel}
+                                        {tableNum && order.customerId?.name ? ` · Table ${tableNum}` : ''}
+                                    </p>
                                 </div>
                                 <div className="text-right flex-shrink-0">
                                     <p className={`text-[10px] font-bold ${theme.textMuted}`}>Sub: {fmt(order.subtotal || 0)}</p>

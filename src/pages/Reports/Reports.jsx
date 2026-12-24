@@ -521,7 +521,7 @@ const Reports = ({
                     invoiceNumber: s.invoiceNumber,
                     date: s.date,
                     time: s.time || (s.timestamp ? new Date(s.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''),
-                    customerName: s.customerName || 'Walk-in Customer',
+                    customerName: s.customerName || s.tableName || 'Walk-in Customer',
                     customerPhone: s.customerPhone || '',
                     staffName: s.staffName || 'Admin / Staff',
                     itemName: item.name || item.itemName || 'Unnamed Item',
@@ -1307,10 +1307,13 @@ const Reports = ({
             ]);
         } else if (reportCategory === "table_report") {
             columns = ["Table / Area", "Orders Count", "Average Bill Value", "Total Revenue"];
+            const activeTableNames = new Set(tables.map((tb) => tb.name));
             rows = tables.map((t) => {
-                const tableSales = salesHistory.filter(
-                    (s) => isWithinRange(s.date) && s.tableName === t.name
-                );
+                const tableSales = salesHistory.filter((s) => {
+                    if (!isWithinRange(s.date)) return false;
+                    if (s.tableName === t.name) return true;
+                    return !t.isSplitSeat && typeof s.tableName === 'string' && s.tableName.startsWith(`${t.name}-`) && !activeTableNames.has(s.tableName);
+                });
                 const totalRevenue = tableSales.reduce((sum, s) => sum + (s.amount || 0), 0);
                 const orderCount = tableSales.length;
                 const avgBill = orderCount > 0 ? totalRevenue / orderCount : 0;
@@ -3862,10 +3865,14 @@ const Reports = ({
                                 Table Revenue Analysis ({rangeLabel})
                             </h3>
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                                {tables.map((t) => {
-                                    const tableSales = salesHistory.filter(
-                                        (s) => isWithinRange(s.date) && s.tableName === t.name
-                                    );
+                                {(() => {
+                                    const activeTableNames = new Set(tables.map((tb) => tb.name));
+                                    return tables.map((t) => {
+                                    const tableSales = salesHistory.filter((s) => {
+                                        if (!isWithinRange(s.date)) return false;
+                                        if (s.tableName === t.name) return true;
+                                        return !t.isSplitSeat && typeof s.tableName === 'string' && s.tableName.startsWith(`${t.name}-`) && !activeTableNames.has(s.tableName);
+                                    });
                                     const totalRevenue = tableSales.reduce((sum, s) => sum + s.amount, 0);
                                     const orderCount = tableSales.length;
                                     return (
@@ -3877,7 +3884,8 @@ const Reports = ({
                                             <span className="font-black text-indigo-600 text-2xl">{formatCurrency(totalRevenue)}</span>
                                         </div>
                                     );
-                                })}
+                                });
+                                })()}
                             </div>
                         </div>
                     )}
@@ -3888,7 +3896,8 @@ const Reports = ({
                             <h3 className={`text-xl font-black ${theme.textHeading} border-b ${theme.borderLight} pb-4`}>
                                 Hourly Sales & Activity ({rangeLabel})
                             </h3>
-                            <div className={`h-64 flex items-end justify-between gap-1 px-2 pb-2 border-b border-dashed ${theme.borderLight} min-w-[600px] overflow-x-auto`}>
+                            <div className="overflow-x-auto w-full">
+                            <div className={`h-64 flex items-end justify-between gap-1 px-2 pb-2 border-b border-dashed ${theme.borderLight} min-w-[600px]`}>
                                 {(() => {
                                     const hourlyData = [...Array(14)].map((_, i) => {
                                         const hour = 9 + i;
@@ -3935,6 +3944,7 @@ const Reports = ({
                                         );
                                     });
                                 })()}
+                            </div>
                             </div>
                         </div>
                     )}

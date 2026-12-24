@@ -73,6 +73,7 @@ const PublicMenu = () => {
   const [tableBookingMode, setTableBookingMode] = useState("TABLE"); // "TABLE" | "SEATS"
   const [selectedSeats, setSelectedSeats] = useState([]);
   const [selectedOfferInfo, setSelectedOfferInfo] = useState(null);
+  const [excludedOfferIds, setExcludedOfferIds] = useState([]);
   const [activeOfferIdx, setActiveOfferIdx] = useState(0);
   const [isScrolled, setIsScrolled] = useState(false);
 
@@ -339,15 +340,26 @@ const PublicMenu = () => {
     return { totalItems, totalAmount };
   }, [cart]);
 
+  const activeApplicableOffers = useMemo(
+    () => (Array.isArray(menuData.offers) ? menuData.offers : []).filter((o) => !excludedOfferIds.includes(o._id)),
+    [menuData.offers, excludedOfferIds]
+  );
+
   const offerEval = useMemo(
-    () => evaluatePublicMenuOffers(menuData.offers, cart, cartSummary.totalAmount),
-    [menuData.offers, cart, cartSummary.totalAmount]
+    () => evaluatePublicMenuOffers(activeApplicableOffers, cart, cartSummary.totalAmount),
+    [activeApplicableOffers, cart, cartSummary.totalAmount]
   );
 
   const finalCartTotal = Math.max(0, cartSummary.totalAmount - offerEval.offerDiscountTotal);
 
+  const handleRemoveOffer = (offerId) => {
+    if (!offerId) return;
+    setExcludedOfferIds((prev) => (prev.includes(offerId) ? prev : [...prev, offerId]));
+  };
+
   const handleApplyOffer = (offer) => {
     if (!offer) return;
+    setExcludedOfferIds((prev) => prev.filter((id) => id !== offer._id));
     const cond = offer.condition || {};
     const rew = offer.reward || {};
 
@@ -473,6 +485,7 @@ const PublicMenu = () => {
           customerName: cleanName || undefined,
           customerPhone: cleanPhone || undefined,
           notes: orderNotes.trim() || undefined,
+          excludedOfferIds: excludedOfferIds.length > 0 ? excludedOfferIds : undefined,
           items: cart.map((c) => ({
             itemId: c.itemId,
             quantity: c.quantity,
@@ -508,6 +521,7 @@ const PublicMenu = () => {
         } catch {}
       }
       setCart([]);
+      setExcludedOfferIds([]);
       setOrderNotes("");
       setIsCartOpen(false);
     } catch (err) {
@@ -643,9 +657,19 @@ const PublicMenu = () => {
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         {isApplied ? (
-                          <span className="px-2 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold uppercase tracking-wide">
-                            Applied
-                          </span>
+                          <div className="flex items-center gap-1">
+                            <span className="px-2 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold uppercase tracking-wide">
+                              Applied
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveOffer(offer._id)}
+                              className="px-2 py-1 rounded-lg border border-red-200 bg-white hover:bg-red-50 text-red-600 text-[10px] font-bold cursor-pointer transition-colors"
+                              title="Remove offer"
+                            >
+                              Remove
+                            </button>
+                          </div>
                         ) : (
                           <button
                             type="button"

@@ -96,12 +96,25 @@ const InlineReviewBill = ({
     const resolvedUpiId = activeBranch?.upiId || organization?.defaultUpiId;
     const branchStateCode = activeBranch?.address?.state?.code;
 
+    const isTablePlaceholderCustomer = (custObj) => {
+        if (!custObj) return false;
+        const name = String(custObj.name || custObj.customerName || "").trim();
+        const phone = String(custObj.phone || custObj.mobile || "").trim();
+        return /^table\s+/i.test(name) && !phone;
+    };
+
     // Local Customer State
-    const [localCustName, setLocalCustName] = useState(takeawayCustName || "");
+    const initialCustObj = (selectedCustomer && typeof selectedCustomer === 'object' && !isTablePlaceholderCustomer(selectedCustomer))
+        ? selectedCustomer
+        : null;
+    const initialTakeawayName = (/^table\s+/i.test(String(takeawayCustName || "").trim()) && !String(takeawayCustPhone || "").trim())
+        ? ""
+        : (takeawayCustName || "");
+    const [localCustName, setLocalCustName] = useState(initialTakeawayName);
     const [localCustPhone, setLocalCustPhone] = useState(takeawayCustPhone || "");
     const [custSearchTerm, setCustSearchTerm] = useState(
-        (selectedCustomer && typeof selectedCustomer === 'object' ? (selectedCustomer.name || selectedCustomer.phone) : "") ||
-        takeawayCustName || takeawayCustPhone || ""
+        (initialCustObj ? (initialCustObj.name || initialCustObj.phone) : "") ||
+        initialTakeawayName || takeawayCustPhone || ""
     );
     const [customerSearchResults, setCustomerSearchResults] = useState([]);
     const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
@@ -162,7 +175,7 @@ const InlineReviewBill = ({
 
     // Sync with selectedCustomer if already set from POS screen
     useEffect(() => {
-        if (selectedCustomer && typeof selectedCustomer === 'object' && !customerSearchResult?.customer) {
+        if (selectedCustomer && typeof selectedCustomer === 'object' && !isTablePlaceholderCustomer(selectedCustomer) && !customerSearchResult?.customer) {
             const name = selectedCustomer.name || selectedCustomer.customerName || takeawayCustName || "";
             const phone = selectedCustomer.phone || selectedCustomer.mobile || takeawayCustPhone || "";
             if (!custSearchTerm) setCustSearchTerm(name || phone || "");
@@ -210,7 +223,8 @@ const InlineReviewBill = ({
         const timer = setTimeout(async () => {
             try {
                 const res = await customerService.getCustomers({ search: query, branchId: activeBranchId });
-                const list = res?.data || res?.customers || (Array.isArray(res) ? res : []);
+                const rawList = res?.data || res?.customers || (Array.isArray(res) ? res : []);
+                const list = rawList.filter((c) => !isTablePlaceholderCustomer(c));
                 setCustomerSearchResults(list);
                 setShowCustomerDropdown(true);
             } catch (err) {
@@ -702,7 +716,11 @@ const InlineReviewBill = ({
                             </span>
                         </div>
                         <p className={`text-[11px] sm:text-xs font-semibold ${theme.textMuted} truncate`}>
-                            {isTakeaway ? (orderType || "Direct Sale") : (tableName ? `Table ${tableName}` : `Table ${activeTableId}`)}
+                            {isTakeaway
+                                ? (orderType || "Direct Sale")
+                                : (tableName
+                                    ? (String(tableName).toLowerCase().startsWith("table") ? tableName : `Table ${tableName}`)
+                                    : `Table ${activeTableId}`)}
                         </p>
                     </div>
                 </div>
