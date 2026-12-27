@@ -2316,6 +2316,14 @@ const AppContent = () => {
     };
 
     const handleFinalizePayment = async (method, billDetails, paidAmount = null, directCustName = "", directCustPhone = "", payments = []) => {
+        if (draftSyncTimeoutRef.current) {
+            clearTimeout(draftSyncTimeoutRef.current);
+            draftSyncTimeoutRef.current = null;
+        }
+        if (tableDraftSyncTimeoutRef.current) {
+            clearTimeout(tableDraftSyncTimeoutRef.current);
+            tableDraftSyncTimeoutRef.current = null;
+        }
         const now = Date.now();
         const table = !isTakeaway ? tables.find(t => String(t.id) === String(activeTableId) || String(t._id) === String(activeTableId)) : null;
         const orderItems = isTakeaway ? takeawayOrder.items : table?.order?.items || [];
@@ -2397,7 +2405,16 @@ const AppContent = () => {
                 const createdOrder = await orderService.createOrder(orderPayload);
                 currentOrderId = createdOrder._id;
             } else {
-                await orderService.updateOrder(currentOrderId, orderPayload);
+                try {
+                    await orderService.updateOrder(currentOrderId, orderPayload);
+                } catch (updateErr) {
+                    if (updateErr?.response?.status === 404 || /not found/i.test(updateErr?.message || '')) {
+                        const createdOrder = await orderService.createOrder(orderPayload);
+                        currentOrderId = createdOrder._id;
+                    } else {
+                        throw updateErr;
+                    }
+                }
             }
 
             // Always register the payment if the paid amount is greater than 0

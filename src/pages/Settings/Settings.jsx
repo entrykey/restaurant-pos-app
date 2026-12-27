@@ -12,7 +12,8 @@ import {
     ShoppingBag,
     Printer,
     Truck,
-    Plus
+    Plus,
+    Hash
 } from "lucide-react";
 import AttributeSettings from "./AttributeSettings";
 import UnitSettings from "./UnitSettings";
@@ -98,6 +99,17 @@ const Settings = ({
     });
     const [isSavingPayroll, setIsSavingPayroll] = useState(false);
 
+    const [invoiceNumConfig, setInvoiceNumConfig] = useState({
+        salesPrefix: "INV",
+        purchasePrefix: "PUR",
+        includeFinancialYear: true,
+        separator: "-",
+        padding: 6,
+        nextSalesNumber: "",
+        nextPurchaseNumber: ""
+    });
+    const [isSavingInvoiceConfig, setIsSavingInvoiceConfig] = useState(false);
+
     const fetchBackendSettings = React.useCallback(async () => {
         setIsLoadingBackend(true);
         try {
@@ -114,6 +126,19 @@ const Settings = ({
                     settingsMap[s.key] = s.value;
                 });
                 setSettings(prev => ({ ...prev, ...settingsMap }));
+                const invCfg = settingsMap.INVOICE_NUMBER_SETTINGS;
+                if (invCfg && typeof invCfg === "object") {
+                    setInvoiceNumConfig(prev => ({
+                        ...prev,
+                        salesPrefix: invCfg.salesPrefix ?? "INV",
+                        purchasePrefix: invCfg.purchasePrefix ?? "PUR",
+                        includeFinancialYear: invCfg.includeFinancialYear !== false,
+                        separator: invCfg.separator !== undefined ? invCfg.separator : "-",
+                        padding: invCfg.padding || 6,
+                        nextSalesNumber: invCfg.nextSalesNumber ?? "",
+                        nextPurchaseNumber: invCfg.nextPurchaseNumber ?? ""
+                    }));
+                }
             }
         } catch (error) {
             console.error("Failed to fetch backend settings:", error);
@@ -440,6 +465,53 @@ const Settings = ({
         );
     };
 
+    const handleSaveInvoiceNumberSettings = async () => {
+        const shopId = currentShopId || currentUser?.shopId || currentUser?.shop_id;
+        if (!shopId || isSuperAdmin) return;
+        setIsSavingInvoiceConfig(true);
+        try {
+            const payloadValue = {
+                salesPrefix: String(invoiceNumConfig.salesPrefix ?? "INV").trim(),
+                purchasePrefix: String(invoiceNumConfig.purchasePrefix ?? "PUR").trim(),
+                includeFinancialYear: Boolean(invoiceNumConfig.includeFinancialYear),
+                separator: invoiceNumConfig.separator ?? "-",
+                padding: Math.min(10, Math.max(1, parseInt(invoiceNumConfig.padding, 10) || 6)),
+                nextSalesNumber: invoiceNumConfig.nextSalesNumber !== "" ? Math.max(1, parseInt(invoiceNumConfig.nextSalesNumber, 10) || 1) : "",
+                nextPurchaseNumber: invoiceNumConfig.nextPurchaseNumber !== "" ? Math.max(1, parseInt(invoiceNumConfig.nextPurchaseNumber, 10) || 1) : ""
+            };
+            await settingService.updateSetting("INVOICE_NUMBER_SETTINGS", {
+                shopId,
+                type: "json",
+                displayString: "Invoice Number Settings",
+                description: "Custom invoice number pattern and starting sequence",
+                value: payloadValue
+            });
+            setSettings(prev => ({ ...prev, INVOICE_NUMBER_SETTINGS: payloadValue }));
+            toast.success("Invoice number settings saved!");
+        } catch (error) {
+            toast.error("Failed to save invoice settings: " + (error?.message || "Unknown error"));
+        } finally {
+            setIsSavingInvoiceConfig(false);
+        }
+    };
+
+    const getInvoicePreview = (type = "SALES") => {
+        const d = new Date();
+        const startYr = d.getMonth() < 3 ? d.getFullYear() - 1 : d.getFullYear();
+        const fy = `${String(startYr).slice(-2)}/${String(startYr + 1).slice(-2)}`;
+        const prefix = type === "PURCHASE"
+            ? String(invoiceNumConfig.purchasePrefix ?? "PUR").trim()
+            : String(invoiceNumConfig.salesPrefix ?? "INV").trim();
+        const pad = Math.min(10, Math.max(1, parseInt(invoiceNumConfig.padding, 10) || 6));
+        const rawNum = type === "PURCHASE" ? invoiceNumConfig.nextPurchaseNumber : invoiceNumConfig.nextSalesNumber;
+        const num = String(Math.max(1, parseInt(rawNum, 10) || 1)).padStart(pad, "0");
+        const parts = [];
+        if (prefix) parts.push(prefix);
+        if (invoiceNumConfig.includeFinancialYear) parts.push(fy);
+        parts.push(num);
+        return parts.join(invoiceNumConfig.separator ?? "-");
+    };
+
     const renderContent = () => {
         switch (activeTab) {
             case "general": {
@@ -542,7 +614,142 @@ const Settings = ({
                             )}
                         </div>
 
-                        {/* 2. Dedicated Table Customisation Section with Header & Understandable UI */}
+                        {/* 2. Invoice Number & Pattern Settings (Hidden for Super Admin) */}
+                        {!isLoadingBackend && !isSuperAdmin && (
+                            <div className={`${theme.surfaceBg} p-6 md:p-8 rounded-[40px] shadow-xl border ${theme.borderLight} space-y-6`}>
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5">
+                                    <div>
+                                        <h3 className={`text-xl font-bold flex items-center gap-2 ${theme.textHeading}`}>
+                                            <Hash className={theme.primaryIconText} /> Invoice Number &amp; Pattern
+                                        </h3>
+                                        <p className={`text-xs ${theme.textSecondary} mt-1`}>
+                                            Continue from an existing invoice number or customize your invoice format.
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={handleSaveInvoiceNumberSettings}
+                                        disabled={isSavingInvoiceConfig}
+                                        className={`px-5 py-2.5 ${theme.buttonBg || 'bg-indigo-600'} ${theme.buttonHoverBg || 'hover:bg-indigo-700'} ${theme.buttonText || 'text-white'} rounded-2xl font-black text-xs shadow-lg hover:scale-105 transition-all flex items-center gap-2 disabled:opacity-50 self-start sm:self-auto`}
+                                    >
+                                        <Save size={16} />
+                                        {isSavingInvoiceConfig ? "Saving..." : "Save Pattern"}
+                                    </button>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                                    <div>
+                                        <label className={`block text-[11px] font-black uppercase tracking-wider ${theme.textSecondary} mb-1.5`}>
+                                            Sales Prefix
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={invoiceNumConfig.salesPrefix}
+                                            onChange={e => setInvoiceNumConfig(p => ({ ...p, salesPrefix: e.target.value }))}
+                                            placeholder="INV"
+                                            className={`w-full px-3.5 py-2.5 rounded-xl border ${theme.inputBorder} ${theme.inputBg} ${theme.textPrimary} text-sm font-bold outline-none focus:border-indigo-500`}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className={`block text-[11px] font-black uppercase tracking-wider ${theme.textSecondary} mb-1.5`}>
+                                            Purchase Prefix
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={invoiceNumConfig.purchasePrefix}
+                                            onChange={e => setInvoiceNumConfig(p => ({ ...p, purchasePrefix: e.target.value }))}
+                                            placeholder="PUR"
+                                            className={`w-full px-3.5 py-2.5 rounded-xl border ${theme.inputBorder} ${theme.inputBg} ${theme.textPrimary} text-sm font-bold outline-none focus:border-indigo-500`}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className={`block text-[11px] font-black uppercase tracking-wider ${theme.textSecondary} mb-1.5`}>
+                                            Separator
+                                        </label>
+                                        <CommonSelect
+                                            options={[
+                                                { label: "Hyphen (-)", value: "-" },
+                                                { label: "Slash (/)", value: "/" },
+                                                { label: "None", value: "" },
+                                            ]}
+                                            value={invoiceNumConfig.separator}
+                                            onChange={val => setInvoiceNumConfig(p => ({ ...p, separator: val }))}
+                                            searchable={false}
+                                            placeholder="Select separator"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className={`block text-[11px] font-black uppercase tracking-wider ${theme.textSecondary} mb-1.5`}>
+                                            Number Digits (Padding)
+                                        </label>
+                                        <CommonSelect
+                                            options={[
+                                                { label: "4 Digits (0001)", value: 4 },
+                                                { label: "5 Digits (00001)", value: 5 },
+                                                { label: "6 Digits (000001)", value: 6 },
+                                                { label: "8 Digits (00000001)", value: 8 },
+                                            ]}
+                                            value={invoiceNumConfig.padding}
+                                            onChange={val => setInvoiceNumConfig(p => ({ ...p, padding: Number(val) }))}
+                                            searchable={false}
+                                            placeholder="Select digits"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className={`block text-[11px] font-black uppercase tracking-wider ${theme.textSecondary} mb-1.5`}>
+                                            Continue Sales From #
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            value={invoiceNumConfig.nextSalesNumber}
+                                            onChange={e => setInvoiceNumConfig(p => ({ ...p, nextSalesNumber: e.target.value }))}
+                                            placeholder="Leave blank to keep current"
+                                            className={`w-full px-3.5 py-2.5 rounded-xl border ${theme.inputBorder} ${theme.inputBg} ${theme.textPrimary} text-sm font-bold outline-none focus:border-indigo-500`}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className={`block text-[11px] font-black uppercase tracking-wider ${theme.textSecondary} mb-1.5`}>
+                                            Continue Purchase From #
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            value={invoiceNumConfig.nextPurchaseNumber}
+                                            onChange={e => setInvoiceNumConfig(p => ({ ...p, nextPurchaseNumber: e.target.value }))}
+                                            placeholder="Leave blank to keep current"
+                                            className={`w-full px-3.5 py-2.5 rounded-xl border ${theme.inputBorder} ${theme.inputBg} ${theme.textPrimary} text-sm font-bold outline-none focus:border-indigo-500`}
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
+                                    <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                                        <input
+                                            type="checkbox"
+                                            checked={Boolean(invoiceNumConfig.includeFinancialYear)}
+                                            onChange={e => setInvoiceNumConfig(p => ({ ...p, includeFinancialYear: e.target.checked }))}
+                                            className="w-4 h-4 rounded accent-indigo-600"
+                                        />
+                                        <span className={`text-sm font-bold ${theme.textPrimary}`}>
+                                            Include Financial Year (e.g. 26/27)
+                                        </span>
+                                    </label>
+
+                                    <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+                                        <span className={`${theme.textMuted}`}>Preview:</span>
+                                        <span className="px-3 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-black">
+                                            Sales: {getInvoicePreview("SALES")}
+                                        </span>
+                                        <span className="px-3 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-black">
+                                            Purchase: {getInvoicePreview("PURCHASE")}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* 3. Dedicated Table Customisation Section with Header & Understandable UI */}
                         {!isLoadingBackend && (
                             <TableCustomizationSection
                                 tableSettings={tableCustomizationSettings}
